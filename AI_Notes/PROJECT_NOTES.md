@@ -1,6 +1,34 @@
 # FootScanner / 3D-Me — Project Notes
-*Last updated: 2026-06-19*
+*Last updated: 2026-10-14*
 *Upload this file at the start of any new chat session so the AI can get up to speed instantly.*
+
+
+## 2026-10-14 update — v2 software stack (read this first)
+
+All three pieces now exist and share one protocol (`PROTOCOL.md` in the project root):
+
+| Piece | Where | Status |
+|---|---|---|
+| Arm firmware v2.0.0 | `Firmware/src/FootScanner/` (+ `Firmware/releases/v2.0.0/`) | Rewritten. Compiles for XIAO_ESP32C3 (esp32 core 3.1.1). Not yet run on hardware. |
+| PC processing server | `PC_Software/` (`start_server.bat`) | FastAPI + pycolmap. Tested end to end on synthetic scans. |
+| Android app | `Phone_App/3DMeScanner/` | Kotlin/Compose/CameraX. Written without an SDK: not compiled yet. |
+
+Key changes:
+- **No endstops.** Reference = jog to the zero pose (camera above the foot) and send `ZERO`.
+  Position is saved to flash and restored after reboot (`ref=RESTORED`); `RELEASE` clears it.
+- Commands are in **axis degrees** (`MOVE <az> <pol>`, `WAIT` blocks until stopped). Replies are one line, `OK`/`ERR`.
+- Step pulses from RMT hardware (FastAccelStepper) instead of AccelStepper.
+- Motion refuses to run if TMC UART config fails (`ERR TMC`): on this board MS1/MS2 = UART address,
+  so without UART the drivers default to 1/8 (addr 0) and 1/32 (addr 1) microsteps.
+- Board v1.0 stays in use for now; redesign later (see Hardware/ECAD notes).
+
+Hardware pin map (board v1.0.0, verified against the KiCad netlist):
+- Azimuth = Motor 1 = U3, addr 0: EN D0, STEP D1, DIR D2
+- Polar = Motor 2 = U2, addr 1: EN D3, STEP D9, DIR D8
+- TMC UART TX D6 → 1k → bus ← RX D7; I2C SDA D4 / SCL D5; PCF8574 @ 0x20
+- PCF8574: P6 = red LED, P7 = green LED (active low). P4/P5 (old endstops) and P0–P3 free.
+
+**The sections below are the original June notes (v1 firmware) and are partly out of date.**
 
 ---
 

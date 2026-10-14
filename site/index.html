@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>3D-Me Foot Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: instrument-panel page — a live scan-sphere hero, then left-aligned spec sections on a measured grid */
+:root{
+  --bg:#eef1f0; --surface:#f8faf9; --ink:#13201f; --muted:#56655f; --line:#c9d3d0;
+  --accent:#1f6f6a; --signal:#b8680f; --foot:#7d8f8b;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1615; --surface:#141e1d; --ink:#e2eae8; --muted:#90a19d; --line:#263432;
+  --accent:#5cc1b6; --signal:#e9a04a; --foot:#6f817d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1615; --surface:#141e1d; --ink:#e2eae8; --muted:#90a19d; --line:#263432;
+  --accent:#5cc1b6; --signal:#e9a04a; --foot:#6f817d; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.6;padding-inline:20px;padding-block:0 64px}
+.wrap{max-width:1080px;margin:0 auto}
+a{color:var(--accent)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.05}
+p{margin:0}
+.label{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--mono)}
+
+/* top bar */
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-block:20px;border-bottom:1px solid var(--line)}
+.mark{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:-.02em}
+.mark span{color:var(--accent)}
+.pill{font-family:var(--mono);font-size:12px;border:1px solid var(--signal);color:var(--signal);padding:3px 10px;border-radius:99px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px;align-items:center;padding-block:56px 40px}
+.hero h1{font-size:clamp(44px,7.5vw,92px);font-weight:800;letter-spacing:-.035em}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.lede{margin-top:22px;font-size:20px;max-width:34ch;color:var(--ink)}
+.hero .meta{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px 22px}
+.stage{position:relative;aspect-ratio:1/1;max-width:100%;border:1px solid var(--line);background:var(--surface);border-radius:4px}
+.stage canvas{width:100%;height:100%;display:block}
+.legend{position:absolute;left:14px;bottom:12px;right:14px;display:flex;flex-wrap:wrap;gap:6px 16px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.readout{position:absolute;top:12px;left:14px;right:14px;display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+/* sections */
+section{padding-block:56px;border-top:1px solid var(--line)}
+.sec{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px}
+.sec>header{display:flex;flex-direction:column;gap:10px}
+.sec h2{font-size:clamp(28px,3.6vw,40px);font-weight:600;letter-spacing:-.02em}
+.prose{display:flex;flex-direction:column;gap:16px;max-width:64ch}
+.prose strong{font-weight:600}
+
+/* three parts */
+.parts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:8px}
+.part{background:var(--surface);padding:22px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.part h3{font-size:21px;font-weight:600}
+.part p{font-size:15px;color:var(--muted)}
+.part ul{margin:0;padding-left:18px;font-size:14px;font-family:var(--mono);color:var(--ink)}
+
+/* pipeline */
+.pipe{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.pipe li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:16px;align-items:baseline;padding-block:16px;border-bottom:1px dashed var(--line)}
+.pipe li:first-child{border-top:1px dashed var(--line)}
+.pipe .n{font-family:var(--mono);color:var(--accent);font-size:14px}
+.pipe h3{font-size:19px;font-weight:600;margin-bottom:4px}
+.pipe p{font-size:15px;color:var(--muted)}
+.pipe .where{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.pipe li.gate .n{color:var(--signal)}
+
+/* terminal */
+.term{background:var(--ink);color:var(--bg);border-radius:4px;padding:18px 20px;font-family:var(--mono);font-size:13.5px;line-height:1.75;overflow-x:auto}
+.term .c{opacity:.55}
+.term .ok{color:var(--accent)}
+.term .err{color:var(--signal)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .term{background:#071010;color:var(--ink)}}
+:root[data-theme="dark"] .term{background:#071010;color:var(--ink)}
+.cmds{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.cmds span{font-family:var(--mono);font-size:12px;border:1px solid var(--line);padding:2px 8px;border-radius:3px;background:var(--surface)}
+.cmds b{font-weight:500;color:var(--muted);margin-right:4px}
+
+/* finding callout */
+.finding{border-left:3px solid var(--signal);padding:4px 0 4px 18px}
+.finding .label{color:var(--signal)}
+
+/* spec table */
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-weight:400;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+td.mono{font-size:13px;white-space:nowrap}
+.state{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.state.done{color:var(--accent);border:1px solid var(--accent)}
+.state.open{color:var(--signal);border:1px solid var(--signal)}
+
+footer{padding-block:40px 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:15px;color:var(--muted)}
+
+@media (max-width:860px){
+  .hero{grid-template-columns:minmax(0,1fr);padding-block:36px 24px}
+  .sec{grid-template-columns:minmax(0,1fr);gap:20px}
+  .parts{grid-template-columns:minmax(0,1fr)}
+  .pipe li{grid-template-columns:36px minmax(0,1fr)}
+  .pipe .where{grid-column:2}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="bar">
+    <div class="mark">3D<span>-</span>Me</div>
+    <span class="pill">Patent pending · 2026</span>
+  </div>
+
+  <div class="hero">
+    <div>
+      <p class="label">Automated multi-axis foot scanner</p>
+      <h1 style="margin-top:14px">See the whole foot <em>without standing on it.</em></h1>
+      <p class="lede">A two-axis robotic arm swings a phone camera around a resting foot, then rebuilds it as a measured 3D model. Built for spotting diabetic foot ulcers early.</p>
+      <div class="meta">
+        <span class="label">XIAO ESP32-C3</span>
+        <span class="label">2× TMC2209</span>
+        <span class="label">Pixel 9</span>
+        <span class="label">FastAPI + COLMAP</span>
+      </div>
+    </div>
+    <div class="stage" aria-label="Animated scan plan: camera waypoints on a sphere around a foot, with points near the leg excluded">
+      <canvas id="sphere"></canvas>
+      <div class="readout"><span>SCAN 312</span><span id="count">— safe / — skipped</span></div>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>camera waypoint</span>
+        <span><i style="background:var(--signal)"></i>leg no-go zone</span>
+        <span><i style="background:var(--foot)"></i>foot</span>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">The problem</p><h2>The sole is the hard part to see</h2></header>
+      <div class="prose">
+        <p>Diabetic foot ulcers often start on the bottom of the foot, where neither the patient nor a quick clinical glance catches them. Standard foot scanners have the patient stand on a glass plate, which flattens the very tissue you want to inspect.</p>
+        <p><strong>3D-Me scans the foot non-weight-bearing.</strong> The patient sits with the foot resting, and the arm moves the camera around it on a sphere. The result is a full-colour 3D surface of the foot in its natural shape, sole included, that can be measured and compared over time.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">System</p><h2>Three pieces, one job each</h2></header>
+      <div class="prose" style="max-width:none">
+        <p style="max-width:64ch">Heavy computation stays off the device. The arm only moves, the phone only shoots and coordinates, and a GPU machine does the thinking.</p>
+        <div class="parts">
+          <div class="part">
+            <p class="label">01 · Motion</p>
+            <h3>Firmware</h3>
+            <p>XIAO ESP32-C3 driving two TMC2209 steppers over UART, with a PCF8574 expander for endstops and LEDs. Deliberately minimal.</p>
+            <ul><li>TCP CLI on port 23</li><li>Web UI · OTA · mDNS</li><li>AP setup fallback</li></ul>
+          </div>
+          <div class="part">
+            <p class="label">02 · Capture</p>
+            <h3>Orchestrator</h3>
+            <p>A Pixel 9 runs the scan: it asks the server for a path, commands the arm to each waypoint, takes the photo and uploads it.</p>
+            <ul><li>Locked exposure + WB</li><li>One photo per waypoint</li><li>Uploads as it goes</li></ul>
+          </div>
+          <div class="part">
+            <p class="label">03 · Reconstruction</p>
+            <h3>Processing server</h3>
+            <p>FastAPI service that plans the scan, finds the leg, and turns photos into a textured mesh.</p>
+            <ul><li>/analyze · /plan</li><li>/reconstruct</li><li>COLMAP + OpenMVS</li></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">Scan workflow</p><h2>Look first, then scan</h2><p style="font-size:15px;color:var(--muted)">The arm must never hit the patient's leg, so every scan runs in two phases.</p></header>
+      <ol class="pipe">
+        <li><span class="n">1</span><div><h3>Discovery sweep</h3><p>A short, safe pass of photos from positions known to be clear of the leg.</p></div><span class="where">arm + phone</span></li>
+        <li class="gate"><span class="n">2</span><div><h3>Find the leg</h3><p>The server detects the leg in the sweep images and builds a no-go zone map.</p></div><span class="where">POST /analyze</span></li>
+        <li><span class="n">3</span><div><h3>Plan waypoints</h3><p>Camera positions are spread evenly over a Fibonacci sphere, then anything inside the no-go zone is dropped. The quality setting picks the count, e.g. Scan 312.</p></div><span class="where">POST /plan</span></li>
+        <li><span class="n">4</span><div><h3>Full scan</h3><p>The phone walks the arm through every safe waypoint and photographs the foot at each one.</p></div><span class="where">arm + phone</span></li>
+        <li><span class="n">5</span><div><h3>Reconstruct</h3><p>COLMAP solves geometry using the known arm angles as pose priors, then OpenMVS densifies, meshes and textures it.</p></div><span class="where">POST /reconstruct</span></li>
+        <li><span class="n">6</span><div><h3>Deliver</h3><p>A single GLB file with a UV texture atlas, viewable in a browser or on Android.</p></div><span class="where">.glb</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">Reconstruction</p><h2>Telling COLMAP where the camera already is</h2></header>
+      <div class="prose">
+        <p>Off-the-shelf photogrammetry guesses each camera position by matching features between photos. Skin is smooth and low-texture, which makes those guesses fragile. But the scanner already knows where the camera is: it put it there.</p>
+        <p><span class="mono">reconstruct.py</span> is a pose-seeding layer on top of COLMAP. It converts stepper angles into camera poses and injects them as priors, so COLMAP refines known positions instead of solving blind. It also runs in plain unposed mode for hand-shot test sets, and exposes <span class="mono">run_pipeline()</span> so the FastAPI server can call it directly.</p>
+        <div class="finding">
+          <p class="label">Finding from testing</p>
+          <p style="margin-top:6px">Flat test targets fail no matter how much texture they have. A plane gives no parallax, so structure-from-motion has nothing to triangulate new views against. Validation now uses real 3D objects.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">Arm protocol</p><h2>A CLI a phone can drive</h2></header>
+      <div class="prose" style="max-width:none;min-width:0">
+        <p style="max-width:64ch">Newline-terminated ASCII over TCP port 23 or USB serial at 115200 baud. Every reply starts with <span class="mono">OK</span> or <span class="mono">ERR</span>, and any command sent mid-move gets <span class="mono">ERR BUSY</span>.</p>
+        <div class="term" role="img" aria-label="Example CLI session">
+<span class="c"># example session</span><br>
+&gt; HOME<br><span class="ok">OK</span><br>
+&gt; MOVE 45 120<br><span class="ok">OK</span><br>
+&gt; STATUS<br><span class="err">ERR BUSY</span> <span class="c">&nbsp;# still moving</span><br>
+&gt; STATUS<br><span class="ok">OK</span> <span class="c">&nbsp;# idle, ready to shoot</span>
+        </div>
+        <div class="cmds">
+          <span><b>motion</b>HOME MOVE MOVR STOP RELEASE</span>
+          <span><b>config</b>CALIBRATE SET GET</span>
+          <span><b>status</b>STATUS POS PING ENDSTOPS</span>
+          <span><b>system</b>OTA REBOOT FACTORY_RESET HELP</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec">
+      <header><p class="label">Hardware</p><h2>The 3D-Me board</h2></header>
+      <div class="prose" style="max-width:none;min-width:0">
+        <p style="max-width:64ch">A custom KiCad PCB carries the controller, both drivers and power. The first schematic review turned up a list of fixes for the next revision.</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Part</th><th>Role</th><th>Note</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">XIAO ESP32-C3</td><td>Controller, WiFi</td><td>Runs the motion firmware</td></tr>
+              <tr><td class="mono">TMC2209 ×2</td><td>Stepper drivers</td><td>UART addresses 0 and 2</td></tr>
+              <tr><td class="mono">PCF8574</td><td>I²C GPIO expander</td><td>Endstops and LEDs</td></tr>
+              <tr><td class="mono">Buck converter</td><td>24 V → 5 V</td><td>Logic supply</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Next-revision fix</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td>U2 MS1 tied to 3.3 V, giving the wrong microstep setting</td><td><span class="state open">to fix</span></td></tr>
+              <tr><td>LED net mismatches; dead UART_RX net</td><td><span class="state open">to fix</span></td></tr>
+              <tr><td>Floating SPRD and INT pins</td><td><span class="state open">to fix</span></td></tr>
+              <tr><td>R1 on UART line set to 1 kΩ; add C9/C10 bulk caps</td><td><span class="state open">to fix</span></td></tr>
+              <tr><td>Schematic review complete</td><td><span class="state done">done</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Designed and built by <strong style="color:var(--ink)">Taylor Andonian</strong>, founder of 3D-Me · Pacifica, CA</span>
+    <a href="https://github.com/TaylorAndonian">github.com/TaylorAndonian</a>
+  </footer>
+</div>
+
+<script>
+(()=>{
+  const cv=document.getElementById('sphere'),ctx=cv.getContext('2d');
+  const N=312, pts=[], foot=[];
+  // Fibonacci sphere waypoints; leg runs along +y from the ankle
+  const ga=Math.PI*(3-Math.sqrt(5));
+  let safe=0;
+  for(let i=0;i<N;i++){
+    const y=1-(i/(N-1))*2, r=Math.sqrt(1-y*y), t=ga*i;
+    const p={x:Math.cos(t)*r,y,z:Math.sin(t)*r};
+    // no-go: cone around the leg axis (offset toward heel, x=-0.35)
+    const dx=p.x+0.35, ang=Math.atan2(Math.hypot(dx,p.z),p.y);
+    p.nogo = p.y>0 && ang<0.62;
+    if(!p.nogo) safe++;
+    pts.push(p);
+  }
+  document.getElementById('count').textContent=safe+' safe / '+(N-safe)+' skipped';
+  // foot point cloud: elongated ellipsoid + toe bumps, sitting in the middle
+  let s=7;const rnd=()=>{s=(s*16807)%2147483647;return s/2147483647};
+  for(let i=0;i<900;i++){
+    const u=rnd()*2-1,th=rnd()*Math.PI*2,rr=Math.sqrt(1-u*u);
+    let x=u*0.55, y=Math.sin(th)*rr*0.16-0.05, z=Math.cos(th)*rr*0.22;
+    if(x>0.3) y*=0.7;
+    foot.push({x,y,z});
+  }
+  for(let i=0;i<260;i++){ // lower leg
+    const th=rnd()*Math.PI*2,h=rnd();
+    foot.push({x:-0.35+Math.cos(th)*0.12,y:0.05+h*0.85,z:Math.sin(th)*0.12});
+  }
+  const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  let W,H,dpr;
+  function size(){dpr=Math.min(devicePixelRatio||1,2);const b=cv.getBoundingClientRect();W=b.width;H=b.height;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+  size();addEventListener('resize',size);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let a=0.6;
+  function proj(p,ca,sa){
+    const x=p.x*ca-p.z*sa, z=p.x*sa+p.z*ca;
+    const tilt=0.32, y=p.y*Math.cos(tilt)-z*Math.sin(tilt), z2=p.y*Math.sin(tilt)+z*Math.cos(tilt);
+    const R=Math.min(W,H)*0.36, f=3/(3+z2);
+    return {sx:W/2+x*R*f, sy:H/2+12-y*R*f, z:z2, f};
+  }
+  function draw(){
+    const acc=css('--accent'),sig=css('--signal'),ft=css('--foot'),ln=css('--line');
+    ctx.clearRect(0,0,W,H);
+    const ca=Math.cos(a),sa=Math.sin(a);
+    // equator ring
+    ctx.strokeStyle=ln;ctx.lineWidth=1;ctx.beginPath();
+    for(let k=0;k<=64;k++){const t=k/64*Math.PI*2,q=proj({x:Math.cos(t),y:0,z:Math.sin(t)},ca,sa);k?ctx.lineTo(q.sx,q.sy):ctx.moveTo(q.sx,q.sy)}
+    ctx.stroke();
+    const all=[];
+    for(const p of foot){const q=proj(p,ca,sa);all.push([q,ft,1.1,0.55])}
+    for(const p of pts){const q=proj(p,ca,sa);all.push([q,p.nogo?sig:acc,p.nogo?1.6:2.4,q.z<0?1:0.35])}
+    all.sort((m,n)=>n[0].z-m[0].z);
+    for(const [q,c,r,o] of all){ctx.globalAlpha=o;ctx.fillStyle=c;ctx.beginPath();ctx.arc(q.sx,q.sy,r*q.f,0,7);ctx.fill()}
+    ctx.globalAlpha=1;
+    if(!reduce){a+=0.0035;requestAnimationFrame(draw)}
+  }
+  draw();
+  if(reduce){addEventListener('resize',draw);matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw)}
+})();
+</script>
+</body>
+</html>

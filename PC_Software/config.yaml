@@ -1,0 +1,42 @@
+# 3D-Me processing server configuration. Lengths in millimetres, angles in degrees.
+# Anything left out uses the default shown in threedme/config.py.
+
+server:
+  host: 0.0.0.0          # listen on the whole LAN so the phone can reach it
+  port: 8000
+  api_key: ""            # set a secret to require it from the phone (x-api-key header)
+
+arm:
+  radius_mm: 250         # scan centre -> phone lens. MEASURE THIS: it sets the model's scale.
+  center_mm: [0, 0, 0]
+  # Firmware MOVE angles -> sphere angles:  sphere = motor * scale + offset_deg
+  # The firmware's ZERO pose should be azimuth 0, polar 0 (camera straight above the
+  # foot, pointing down). If your zero pose is different, put the difference in offset_deg.
+  azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -175, max_deg: 175}
+  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: 20,   max_deg: 160}
+  camera_roll_deg: 0     # the server suggests a value after the first scan (see result warnings)
+  move_order: "azimuth,polar"
+
+camera:
+  model: SIMPLE_RADIAL
+  params: ""             # leave empty: focal length comes from the photo EXIF and is refined
+  max_image_size: 2400   # photos are downscaled to this for feature matching
+
+safety:
+  leg_clearance_mm: 60   # keep the phone at least this far from the leg
+  default_leg_radius_mm: 60
+  default_leg_axis: [0, 0, 1]
+  default_ankle_mm: [-40, 0, 30]
+
+scan:
+  presets: {quick: 96, standard: 200, fine: 312}   # points on the full sphere
+  discovery_count: 8
+  discovery_polar_deg: [70, 105]
+
+reconstruction:
+  pair_max_angle_deg: 40   # only match photos taken from within 40 deg of each other
+  pose_prior_sigma_mm: 3.0 # how far bundle adjustment may move a camera from the arm pose
+  openmvs_bin_dir: ""      # folder with InterfaceCOLMAP.exe, DensifyPointCloud.exe, ... (textured mesh)
+  use_gpu: false
+
+data_dir: data

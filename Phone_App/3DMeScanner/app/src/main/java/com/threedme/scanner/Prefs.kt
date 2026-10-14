@@ -1,0 +1,31 @@
+package com.threedme.scanner
+
+import android.content.Context
+
+/** Settings the user types once (stored on the phone). */
+data class AppSettings(
+    val serverUrl: String = "http://192.168.1.10:8000",
+    val apiKey: String = "",
+    val armAddress: String = "footscanner.local:23",
+    val quality: String = "standard",
+    val settleMs: Int = 400,
+    val lockFocus: Boolean = false,
+)
+
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("3dme", Context.MODE_PRIVATE)
+
+    fun load() = AppSettings(
+        serverUrl = sp.getString("server", null) ?: AppSettings().serverUrl,
+        apiKey = sp.getString("key", "") ?: "",
+        armAddress = sp.getString("arm", null) ?: AppSettings().armAddress,
+        quality = sp.getString("quality", null) ?: AppSettings().quality,
+        settleMs = sp.getInt("settle", AppSettings().settleMs),
+        lockFocus = sp.getBoolean("lockFocus", false),
+    )
+
+    fun save(s: AppSettings) = sp.edit()
+        .putString("server", s.serverUrl).putString("key", s.apiKey).putString("arm", s.armAddress)
+        .putString("quality", s.quality).putInt("settle", s.settleMs).putBoolean("lockFocus", s.lockFocus)
+        .apply()
+}
