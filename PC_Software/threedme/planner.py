@@ -6,7 +6,8 @@ import math
 import numpy as np
 
 from .config import Config
-from .kinematics import pose_from_sphere, motor_from_sphere, sphere_angles
+from .kinematics import (joints_from_sphere, motor_from_joints, plate_points,
+                         pose_from_joints, sphere_angles)
 
 
 @dataclass
@@ -71,36 +72,44 @@ def fibonacci_sphere(n: int) -> np.ndarray:
     return np.column_stack([r * np.cos(theta), r * np.sin(theta), z])
 
 
-def _reachable(az: float, pol: float, cfg: Config) -> tuple[bool, float]:
+def _solve(az: float, pol: float, cfg: Config) -> tuple[float, float] | None:
+    """Joint angles (j1, j2) that view the centre from sphere direction (az, pol),
+    within the joint limits. Tries both mirror solutions and +-360 on joint 1."""
     a, p = cfg.arm.azimuth, cfg.arm.polar
-    if not (p.min_deg <= pol <= p.max_deg):
-        return False, az
-    for cand in (az, az + 360, az - 360):
-        if a.min_deg <= cand <= a.max_deg:
-            return True, cand
-    return False, az
+    for j1, j2 in joints_from_sphere(az, pol, cfg.arm):
+        if not (p.min_deg <= j2 <= p.max_deg):
+            continue
+        for cand in (j1, j1 + 360, j1 - 360):
+            if a.min_deg <= cand <= a.max_deg:
+                return cand, j2
+    return None
 
 
-def _is_safe(az: float, pol: float, leg: LegModel, cfg: Config) -> bool:
-    pose = pose_from_sphere(az, pol, cfg.arm)
-    return leg.clearance(pose.center) >= cfg.safety.leg_clearance_mm / 1000.0
+def _is_safe(j1: float, j2: float, leg: LegModel, cfg: Config) -> bool:
+    """Lens and the whole phone plate must stay clear of the leg."""
+    need = cfg.safety.leg_clearance_mm / 1000.0
+    pose = pose_from_joints(j1, j2, cfg.arm)
+    if leg.clearance(pose.center) < need:
+        return False
+    return all(leg.clearance(q) >= need for q in plate_points(j1, j2, cfg.arm))
 
 
-def _make_waypoints(angles: list[tuple[float, float]], cfg: Config) -> list[Waypoint]:
+def _make_waypoints(joints: list[tuple[float, float]], cfg: Config) -> list[Waypoint]:
     out = []
-    for k, (az, pol) in enumerate(angles):
-        m1, m2 = motor_from_sphere(az, pol, cfg.arm)
-        out.append(Waypoint(k, round(az, 3), round(pol, 3), round(m1, 3), round(m2, 3),
+    for k, (j1, j2) in enumerate(joints):
+        pose = pose_from_joints(j1, j2, cfg.arm)
+        m1, m2 = motor_from_joints(j1, j2, cfg.arm)
+        out.append(Waypoint(k, round(pose.azimuth_deg, 3), round(pose.polar_deg, 3), round(m1, 3), round(m2, 3),
                             f"MOVE {m1:.2f} {m2:.2f}"))
     return out
 
 
-def order_for_travel(angles: list[tuple[float, float]], band_deg: float = 15.0) -> list[tuple[float, float]]:
-    """Serpentine through polar bands so neither axis makes long moves.
-    Azimuth never wraps, which keeps the phone cable from winding up."""
+def order_for_travel(joints: list[tuple[float, float]], band_deg: float = 15.0) -> list[tuple[float, float]]:
+    """Serpentine through bands of joint 2 so neither joint makes long moves.
+    Joint 1 never wraps, which keeps the phone cable from winding up."""
     bands: dict[int, list] = {}
-    for az, pol in angles:
-        bands.setdefault(int(pol // band_deg), []).append((az, pol))
+    for j1, j2 in joints:
+        bands.setdefault(int(math.floor(j2 / band_deg)), []).append((j1, j2))
     ordered, forward = [], True
     for b in sorted(bands):
         row = sorted(bands[b], key=lambda t: t[0], reverse=not forward)
@@ -118,14 +127,14 @@ def plan_scan(cfg: Config, leg: LegModel | None = None, quality: str = "standard
     kept, unreachable, unsafe = [], 0, 0
     for v in fibonacci_sphere(n):
         az, pol = sphere_angles(v)
-        ok, az = _reachable(az, pol, cfg)
-        if not ok:
+        sol = _solve(az, pol, cfg)
+        if sol is None:
             unreachable += 1
             continue
-        if not _is_safe(az, pol, leg, cfg):
+        if not _is_safe(*sol, leg, cfg):
             unsafe += 1
             continue
-        kept.append((az, pol))
+        kept.append(sol)
     wps = _make_waypoints(order_for_travel(kept), cfg)
     return {"quality": quality, "sphere_points": n, "waypoints": [w.to_dict() for w in wps],
             "count": len(wps), "skipped_unreachable": unreachable, "skipped_no_go": unsafe,
@@ -133,20 +142,18 @@ def plan_scan(cfg: Config, leg: LegModel | None = None, quality: str = "standard
 
 
 def discovery_waypoints(cfg: Config, leg: LegModel | None = None) -> list[dict]:
-    """A short ring of photos at a polar angle known to be clear of the leg."""
+    """Short rings of photos at polar angles known to be clear of the leg."""
     leg = leg or LegModel.default(cfg)
     n = cfg.scan.discovery_count
     rings = cfg.scan.discovery_polar_deg
     rings = rings if isinstance(rings, (list, tuple)) else [rings]
-    a = cfg.arm.azimuth
-    span = min(a.max_deg - a.min_deg, 360.0)
-    step = span / n if span >= 360 else span / max(n - 1, 1)
-    angles = []
+    joints = []
     for r, pol in enumerate(rings):
-        row = [a.min_deg + k * step for k in range(n)]
-        if r % 2:
-            row.reverse()                                   # serpentine between rings
-        for az in row:
-            if _is_safe(az, pol, leg, cfg) and _reachable(az, pol, cfg)[0]:
-                angles.append((az, pol))
-    return [w.to_dict() for w in _make_waypoints(angles, cfg)]
+        row = []
+        for k in range(n):
+            sol = _solve(-180.0 + (k + 0.5) * 360.0 / n, pol, cfg)
+            if sol and _is_safe(*sol, leg, cfg):
+                row.append(sol)
+        row.sort(key=lambda t: t[0], reverse=bool(r % 2))   # serpentine between rings
+        joints.extend(row)
+    return [w.to_dict() for w in _make_waypoints(joints, cfg)]

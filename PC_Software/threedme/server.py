@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Config, load_config
-from .kinematics import pose_from_motor, pose_from_sphere
+from .kinematics import pose_from_joints, pose_from_motor, pose_from_sphere
 from .planner import LegModel, discovery_waypoints, plan_scan
 from .analyze import analyze_leg
 from .reconstruct import find_openmvs, run_pipeline
@@ -113,6 +113,12 @@ def create_app(cfg: Config) -> FastAPI:
     store = Store(Path(cfg.data_dir) / "sessions")
     worker = ThreadPoolExecutor(max_workers=1)        # one reconstruction at a time
 
+    def photo_pose(p: dict):
+        """Pose of a stored photo: exact joint angles when present (new sessions)."""
+        if "j1_deg" in p:
+            return pose_from_joints(p["j1_deg"], p["j2_deg"], cfg.arm)
+        return pose_from_sphere(p["azimuth_deg"], p["polar_deg"], cfg.arm)
+
     @app.middleware("http")
     async def api_key(request: Request, call_next):
         key = cfg.server.api_key
@@ -168,9 +174,11 @@ def create_app(cfg: Config) -> FastAPI:
             raise HTTPException(400, "phase must be 'discovery' or 'scan'")
         if motor_1_deg is not None and motor_2_deg is not None:
             pose = pose_from_motor(motor_1_deg, motor_2_deg, cfg.arm)
-            azimuth_deg, polar_deg = pose.azimuth_deg, pose.polar_deg
-        elif azimuth_deg is None or polar_deg is None:
+        elif azimuth_deg is not None and polar_deg is not None:
+            pose = pose_from_sphere(azimuth_deg, polar_deg, cfg.arm)
+        else:
             raise HTTPException(400, "send motor_1_deg+motor_2_deg or azimuth_deg+polar_deg")
+        azimuth_deg, polar_deg = pose.azimuth_deg, pose.polar_deg
         d = store.dir(sid)
         name = f"{phase[0]}_{index:03d}.jpg"
         data = await file.read()
@@ -180,6 +188,7 @@ def create_app(cfg: Config) -> FastAPI:
         with store.lock:
             s = store.load(sid)
             s["photos"][name] = {"phase": phase, "index": index,
+                                 "j1_deg": pose.j1_deg, "j2_deg": pose.j2_deg,
                                  "azimuth_deg": azimuth_deg, "polar_deg": polar_deg}
             if phase == "scan" and s["state"] in ("planned", "discovery", "analyzed"):
                 s["state"] = "scanning"
@@ -190,7 +199,7 @@ def create_app(cfg: Config) -> FastAPI:
     @app.post("/sessions/{sid}/analyze")
     def analyze(sid: str):
         d, s = store.dir(sid), store.load(sid)
-        photos = [(d / "images" / n, pose_from_sphere(p["azimuth_deg"], p["polar_deg"], cfg.arm))
+        photos = [(d / "images" / n, photo_pose(p))
                   for n, p in sorted(s["photos"].items()) if p["phase"] == "discovery"]
         leg, diag = analyze_leg(photos, cfg)
         store.update(sid, leg=leg.to_dict(), analyze=diag, state="analyzed")
@@ -219,10 +228,10 @@ def create_app(cfg: Config) -> FastAPI:
         started = time.time()
         try:
             s = store.load(sid)
-            poses = {n: pose_from_sphere(p["azimuth_deg"], p["polar_deg"], cfg.arm)
-                     for n, p in s["photos"].items()}
+            poses = {n: photo_pose(p) for n, p in s["photos"].items()}
             (d / "poses.json").write_text(json.dumps(
-                {n: {k: p[k] for k in ("azimuth_deg", "polar_deg")} for n, p in s["photos"].items()},
+                {n: {k: p[k] for k in ("j1_deg", "j2_deg", "azimuth_deg", "polar_deg") if k in p}
+                 for n, p in s["photos"].items()},
                 indent=1))
             res = run_pipeline(d / "images", d / "result", cfg, poses, req.mode, req.dense, progress)
             store.update(sid, state="done", job={"status": "done", "progress": 1.0,

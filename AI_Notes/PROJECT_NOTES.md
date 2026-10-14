@@ -21,6 +21,9 @@ Key changes:
 - Motion refuses to run if TMC UART config fails (`ERR TMC`): on this board MS1/MS2 = UART address,
   so without UART the drivers default to 1/8 (addr 0) and 1/32 (addr 1) microsteps.
 - Board v1.0 stays in use for now; redesign later (see Hardware/ECAD notes).
+- **Arm 3D-Me 1.2 (pan-tilt)**: base joint 100 mm cycloidal 50:1, arm joint 80 mm cycloidal 30:1, both via
+  16T:16T GT2 belts. CAD + measurements: `Hardware/CAD/3D-Me_1.2_mechanics.md`. Firmware v2.1.0 and the
+  server config use these values. Still to measure: phone lens position (`radius_mm`, `camera_axial_mm`).
 
 Hardware pin map (board v1.0.0, verified against the KiCad netlist):
 - Azimuth = Motor 1 = U3, addr 0: EN D0, STEP D1, DIR D2

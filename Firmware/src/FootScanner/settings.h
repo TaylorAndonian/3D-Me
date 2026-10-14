@@ -34,8 +34,12 @@ class SettingsStore {
   Settings s;
 
   void defaults() {
-    s.az  = {5.18f, false, -185.0f, 185.0f};
-    s.pol = {5.18f, false, 0.0f, 180.0f};
+    // 3D-Me 1.2 mechanics (Hardware/CAD/.../3D-Me_1.2):
+    //   azimuth = base joint: 16T -> 16T GT2 belt (1:1) into the 100 mm cycloidal (51 pins, 50 lobes) = 50:1
+    //   polar   = arm joint:  16T -> 16T GT2 belt (1:1) into the 80 mm cycloidal (30 lobes)          = 30:1
+    // Polar limits from a collision sweep of the CAD: the phone plate hits arm 1 past ~153 deg.
+    s.az  = {50.0f, false, -185.0f, 185.0f};
+    s.pol = {30.0f, false, -145.0f, 145.0f};
     s.stepsPerRev = 200;
     s.microsteps  = 16;
     s.speedDps    = 30.0f;

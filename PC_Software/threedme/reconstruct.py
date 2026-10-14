@@ -148,6 +148,27 @@ def _write_pose_priors(db_path: Path, poses: dict[str, Pose]):
         db.close()
 
 
+def _apply_roll(poses: dict[str, Pose], delta_deg: float) -> dict[str, Pose]:
+    """Rotate every camera about its own viewing axis (phone mounted rotated)."""
+    from dataclasses import replace
+    r = math.radians(delta_deg)
+    Rz = np.array([[math.cos(r), -math.sin(r), 0], [math.sin(r), math.cos(r), 0], [0, 0, 1]])
+    return {n: replace(p, R_world_from_cam=p.R_world_from_cam @ Rz) for n, p in poses.items()}
+
+
+def _adopt_intrinsics(db_path: Path, rec: pycolmap.Reconstruction):
+    """Copy the camera intrinsics SfM estimated into the database."""
+    cam = max(rec.cameras.values(), key=lambda c: sum(1 for i in rec.images.values() if i.camera_id == c.camera_id))
+    db = pycolmap.Database.open(str(db_path))
+    try:
+        for c in db.read_all_cameras():
+            if c.model == cam.model and c.width == cam.width and c.height == cam.height:
+                c.params = cam.params
+                db.update_camera(c)
+    finally:
+        db.close()
+
+
 def _posed_reconstruction(db_path: Path, poses: dict[str, Pose]) -> pycolmap.Reconstruction:
     """Build a reconstruction whose images are already registered at the arm poses."""
     db = pycolmap.Database.open(str(db_path))
@@ -408,9 +429,22 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
     rec = None
     if mode in ("hybrid", "unposed"):
         rec = _sfm(db, image_dir, sparse, poses, cfg, res)
-        if mode == "hybrid" and (rec is None or rec.num_reg_images() < 0.7 * len(names)):
-            res.warnings.append("Self-calibrating SfM registered too few photos; "
-                                "falling back to strict arm poses.")
+        if mode == "hybrid" and (rec is None or rec.num_reg_images() < 0.9 * len(names)):
+            # SfM split the scan into pieces (common when the top and the sole share few
+            # features). Keep what it learned about the lens, then build the model from
+            # the arm poses with those calibrated intrinsics.
+            if rec is not None and rec.num_reg_images() >= 10:
+                _adopt_intrinsics(db, rec)
+                _mount_check(rec, poses, cfg, res)      # the partial model is already aligned
+                if res.suggested_camera_roll_deg is not None and \
+                        abs((res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg + 180) % 360 - 180) > 5:
+                    poses = _apply_roll(poses, res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg)
+                    res.warnings.append(f"Used the measured phone roll ({res.suggested_camera_roll_deg:.0f} deg) "
+                                        "for this scan.")
+                res.warnings.append(f"SfM covered {rec.num_reg_images()}/{len(names)} photos: used it to "
+                                    "calibrate the lens, then built the model from the arm poses.")
+            else:
+                res.warnings.append("Self-calibrating SfM failed; using the arm poses with EXIF intrinsics.")
             mode = res.mode = "posed"
             rec = None
     if mode == "posed":
@@ -463,10 +497,12 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
 
 
 def poses_from_json(path: str | Path, cfg: Config) -> dict[str, Pose]:
-    """Load {filename: {azimuth_deg, polar_deg}} (as saved by the server)."""
-    from .kinematics import pose_from_sphere
+    """Load {filename: {j1_deg, j2_deg} or {azimuth_deg, polar_deg}} (as saved by the server)."""
+    from .kinematics import pose_from_joints, pose_from_sphere
     data = json.loads(Path(path).read_text())
-    return {name: pose_from_sphere(v["azimuth_deg"], v["polar_deg"], cfg.arm) for name, v in data.items()}
+    return {name: (pose_from_joints(v["j1_deg"], v["j2_deg"], cfg.arm) if "j1_deg" in v
+                   else pose_from_sphere(v["azimuth_deg"], v["polar_deg"], cfg.arm))
+            for name, v in data.items()}
 
 
 if __name__ == "__main__":  # CLI: python -m threedme.reconstruct IMAGES OUT [--poses poses.json]

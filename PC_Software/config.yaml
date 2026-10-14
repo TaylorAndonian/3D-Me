@@ -7,14 +7,21 @@ server:
   api_key: ""            # set a secret to require it from the phone (x-api-key header)
 
 arm:
-  radius_mm: 250         # scan centre -> phone lens. MEASURE THIS: it sets the model's scale.
+  # 3D-Me 1.2 pan-tilt arm, measured from Hardware/CAD/STEP/3D-Me_1.2/3D-ME_1.2_v2.step.
+  # World origin = scan centre = where the base axis and the arm-joint axis cross
+  # (256.6 mm above the base plate in the CAD). Put the middle of the foot there.
+  kind: pan_tilt
+  radius_mm: 135          # phone LENS to the arm-joint axis. CAD plate face is 144 mm; minus phone thickness. MEASURE.
+  camera_axial_mm: -100   # lens position along the arm-joint axis from the scan centre (negative = toward
+                          # the arm-2 gearbox). The plate spans -190 .. -62 mm. MEASURE where the lens sits.
+  plate_axial_mm: [-190, -62]
+  plate_radius_mm: 155    # used to keep the whole phone plate clear of the leg
   center_mm: [0, 0, 0]
-  # Firmware MOVE angles -> sphere angles:  sphere = motor * scale + offset_deg
-  # The firmware's ZERO pose should be azimuth 0, polar 0 (camera straight above the
-  # foot, pointing down). If your zero pose is different, put the difference in offset_deg.
-  azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -175, max_deg: 175}
-  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: 20,   max_deg: 160}
-  camera_roll_deg: 0     # the server suggests a value after the first scan (see result warnings)
+  # Firmware MOVE angles -> joint angles:  joint = motor * scale + offset_deg
+  # Firmware ZERO pose = phone plate straight above the arm joint (camera looking down).
+  azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -175, max_deg: 175}   # base joint, 50:1 cycloidal
+  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: -145, max_deg: 145}   # arm joint, 30:1 cycloidal
+  camera_roll_deg: 0      # the server suggests a value after the first scan (see result warnings)
   move_order: "azimuth,polar"
 
 camera:
@@ -31,7 +38,7 @@ safety:
 scan:
   presets: {quick: 96, standard: 200, fine: 312}   # points on the full sphere
   discovery_count: 8
-  discovery_polar_deg: [70, 105]
+  discovery_polar_deg: [50, 95]
 
 reconstruction:
   pair_max_angle_deg: 40   # only match photos taken from within 40 deg of each other

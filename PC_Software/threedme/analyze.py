@@ -152,10 +152,24 @@ def leg_from_hull(pts: np.ndarray, voxel: float, cfg: Config, z_top: float | Non
         c = np.array([mx * z + bx, my * z + by])
         radial.append(np.linalg.norm(sl[:, :2] - c, axis=1))
     radius = float(np.percentile(np.concatenate(radial), 98)) + voxel
+    span = zc.max() - zc.min()
+    if span < 0.08:
+        # Too little of the leg is visible to trust its tilt (short arm radius): keep the
+        # configured axis direction and only take the leg's position and size.
+        d = np.asarray(cfg.safety.default_leg_axis, float); d /= np.linalg.norm(d)
+        c = np.array([cxy[:, 0].mean(), cxy[:, 1].mean()])
+        radial = [np.linalg.norm(sl[:, :2] - c, axis=1) for _, _, _, sl in leg]
+        radius = float(np.percentile(np.concatenate(radial), 98)) + voxel
+        axis, ankle = d, np.array([c[0], c[1], z_ankle])
+        source = "analyze (axis assumed)"
+    else:
+        source = "analyze"
     if math.degrees(math.acos(min(1.0, axis[2]))) > 45:
         log.warning("leg axis tilted >45 deg, rejecting")
         return None
-    return LegModel(ankle, axis, radius, "analyze")
+    # never protect less than the configured default leg
+    radius = max(radius, cfg.safety.default_leg_radius_mm / 1000.0)
+    return LegModel(ankle, axis, radius, source)
 
 
 def analyze_leg(photos: list[tuple[Path, Pose]], cfg: Config, voxel_mm: float = 4.0) -> tuple[LegModel, dict]:

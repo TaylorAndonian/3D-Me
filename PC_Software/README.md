@@ -25,11 +25,20 @@ unzip it, and put that folder in `config.yaml` → `reconstruction.openmvs_bin_d
 The dashboard header shows whether OpenMVS was found.
 
 ## Before the first real scan
-- **Measure `arm.radius_mm`** (scan centre to the phone lens). It sets the real-world scale.
-- **Zero pose:** the server assumes firmware `ZERO` = camera directly above the foot looking down
-  (polar 0, azimuth 0). If your arm's zero is elsewhere, set `offset_deg` for that axis.
-- **Phone rotation in the mount:** after the first scan the result says e.g.
+The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
+`Hardware/CAD/3D-Me_1.2_mechanics.md`). Two numbers depend on where the phone sits and must be
+measured on the real arm:
+- **`arm.radius_mm`** – phone lens to the arm-joint axis (CAD plate face is 144 mm, minus the phone).
+- **`arm.camera_axial_mm`** – where the lens sits along the arm-joint axis, measured from the point
+  above the base centre (negative = toward the arm-2 gearbox). These set the real-world scale.
+- **Zero pose:** firmware `ZERO` = phone plate straight above the arm joint, camera looking down.
+- **Phone rotation in the mount:** after the first scan the result may say
   "Phone appears rotated 90 deg in its mount: set arm.camera_roll_deg to 90". Do that once.
+- **Foot position:** centre the foot on the point where the two joint axes cross (256.6 mm above the
+  base plate in the CAD). With the lens offset along the arm, the camera aims about
+  `camera_axial_mm` to the side of that point, so the foot still fills the frame.
+- The sole can only be seen from about 35° below level (arm joint limit ±145°, the plate hits arm 1
+  beyond ~153°).
 - Keep a plain, evenly lit backdrop behind the foot: the leg detector looks for "not backdrop".
 
 ## How it works
@@ -52,17 +61,19 @@ The dashboard header shows whether OpenMVS was found.
 Command line, no server: `python -m threedme.reconstruct photos/ out/ --poses poses.json`
 
 ## Tested here (synthetic scans, no hardware)
-`tests/synth.py` renders a textured foot + leg from the planned arm poses.
+`tests/synth.py` renders a textured foot + leg from the planned arm poses (3D-Me 1.2 geometry).
 
 | Test | Result |
 |---|---|
-| Unknown focal length + 0.5° random arm error, 84 photos | median surface error **0.44 mm**, cameras within 1.5 mm of truth |
-| Full API flow (`python -m tests.test_server_flow`) | 97 photos → GLB in ~50 s (CPU) |
+| Standard scan (154 photos), focal 10% off (like phone EXIF), 0.3° random arm error | median surface error **0.31 mm**, cameras within 0.8 mm of truth |
+| Same with **no** focal length at all | median **0.38 mm** |
+| Full API flow (`python -m tests.test_server_flow`) | discovery → leg → plan → upload → GLB |
 | Phone mounted rotated 90° | detected, suggests `camera_roll_deg: 90` |
-| Leg detection from discovery photos | axis within ~8°, radius over-estimated (safe side) |
+| Leg detection from discovery photos | ankle within ~5 mm; tilt is not trusted at this short reach (axis assumed vertical, radius kept ≥ 60 mm) |
 
-Real skin has far less texture than the test pattern; expect fewer points and use good, even lighting.
-Flat test targets still fail (no parallax) — validate with real 3D objects.
+With the short arm the scan often splits into two pieces for structure-from-motion (top vs. sole).
+The pipeline then uses the larger piece only to calibrate the lens and builds the model from the arm
+poses. Real skin has far less texture than the test pattern; use good, even lighting.
 
 ## Testing without hardware
 ```

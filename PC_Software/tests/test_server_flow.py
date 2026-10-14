@@ -5,11 +5,11 @@ import cv2
 from fastapi.testclient import TestClient
 
 from threedme.config import load_config
-from threedme.kinematics import pose_from_sphere
+from threedme.kinematics import pose_from_motor
 from threedme.server import create_app
 from tests import synth
 
-W, H, F = 800, 600, 600.0
+W, H, F = 800, 600, 420.0
 cfg = load_config()
 cfg.data_dir = tempfile.mkdtemp()
 cfg.camera.params = ""                       # unknown intrinsics, like a real phone
@@ -22,7 +22,7 @@ def jpg(pose):
 
 
 def upload(sid, phase, wp):
-    pose = pose_from_sphere(wp["azimuth_deg"], wp["polar_deg"], cfg.arm)
+    pose = pose_from_motor(wp["motor_1_deg"], wp["motor_2_deg"], cfg.arm)
     r = c.post(f"/sessions/{sid}/photos", files={"file": ("p.jpg", jpg(pose), "image/jpeg")},
                data={"phase": phase, "index": wp["index"], "motor_1_deg": wp["motor_1_deg"],
                      "motor_2_deg": wp["motor_2_deg"]})

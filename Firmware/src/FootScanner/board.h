@@ -7,8 +7,12 @@
 // =============================================================================
 #include <Arduino.h>
 
-#define FW_VERSION      "2.0.0"
+#define FW_VERSION      "2.1.0"
 #define BOARD_REV       "1.0.0"
+
+// Mechanics (3D-Me 1.2): both motors drive their cycloidal gearbox through a
+// 16T:16T GT2 belt. Azimuth = base joint, 100 mm cycloidal 50:1. Polar = arm joint,
+// 80 mm cycloidal 30:1. Ratios/limits are runtime settings (SET az.ratio ...).
 
 // ---- Motor 1 = AZIMUTH axis (U3, TMC_1, UART address 0: MS1=GND MS2=GND) ----
 #define PIN_AZ_EN       D0      // GPIO2  (active LOW)

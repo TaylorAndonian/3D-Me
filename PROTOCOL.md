@@ -1,4 +1,4 @@
-# 3D-Me system protocol (v2, 2026-10-14)
+# 3D-Me system protocol (v2.1, 2026-10-14)
 
 Three programs, two links:
 
@@ -11,20 +11,20 @@ Three programs, two links:
 The phone drives every scan: it asks the server where to go, moves the arm there, takes the
 photo, and uploads it together with the angles the **arm reported** after the move.
 
-## 1. Arm (firmware v2.0.0)
+## 1. Arm (firmware v2.1.0)
 
 - Transport: TCP port 23 (mDNS `footscanner.local`, service `_3dme._tcp`), USB serial 115200,
   or `GET http://footscanner.local/api?c=<command>` (no WAIT over HTTP).
 - One command per line (`\n`). Keywords are case-insensitive, arguments keep their case.
 - **Every reply is exactly one line starting with `OK` or `ERR`.** On TCP connect the arm sends a
-  banner line `OK 3D-Me arm fw=2.0.0`.
+  banner line `OK 3D-Me arm fw=2.1.0`.
 - Angles are **axis degrees** (after the gearbox). Axis 1 = azimuth, axis 2 = polar.
 - There are no endstops. The reference is set with `ZERO` at the zero pose and saved in flash.
 
 | Command | Reply | Notes |
 |---|---|---|
 | `PING` | `OK PONG` | |
-| `VERSION` | `OK fw=2.0.0 board=1.0.0 uptime_s=…` | |
+| `VERSION` | `OK fw=2.1.0 board=1.0.0 uptime_s=…` | |
 | `STATUS` | `OK state=IDLE\|MOVING\|RELEASED ref=YES\|RESTORED\|NO az=… pol=… target_az=… target_pol=… tmc=OK\|FAIL mode=STA ssid=… ip=… rssi=…` | always answers, even while moving |
 | `POS` | `OK az=12.345 pol=67.890` | |
 | `MOVE <az> <pol>` | `OK` immediately | `ERR BUSY`, `ERR NOT_REFERENCED`, `ERR LIMIT …`, `ERR TMC …` |
@@ -71,9 +71,18 @@ the phone sends `command` to the arm verbatim.
 
 Session states: `discovery → analyzed → planned → scanning → processing → done | failed`.
 
-## 3. Coordinates
+## 3. Coordinates (3D-Me 1.2 pan-tilt arm)
 
-World origin = scan centre, Z up, metres. Sphere angles: azimuth about Z from +X; polar from +Z
-(0 = camera above the foot looking down, 90 = level, 180 = under the sole). The camera sits at
-`arm.radius_mm` and looks at the centre. `sphere = motor × scale + offset_deg` per axis
-(`config.yaml`), so the firmware zero pose must be polar 0 unless an offset is configured.
+World origin = scan centre = where the base axis and the arm-joint axis cross (256.6 mm above the
+base plate), Z up, metres. Firmware angles map to joint angles per axis:
+`joint = motor × scale + offset_deg` (`config.yaml`, identity by default).
+
+- **Joint 1 (azimuth, motor 1)**: rotation about Z, positive = counter-clockwise seen from above.
+- **Joint 2 (polar, motor 2)**: tilt about the horizontal arm axis. 0 = phone plate straight above the
+  axis (camera looking down). At joint 1 = 0 the arm axis lies along +X with the arm on the −X side,
+  and positive tilt swings the plate toward −Y. Limits ±145°.
+- The lens sits `radius_mm` from the arm axis and `camera_axial_mm` along it, looking straight at the axis.
+
+Waypoint `azimuth_deg` / `polar_deg` are the viewing direction from the scan centre (0 polar = from above).
+They are informational; the arm only uses `motor_1_deg` / `motor_2_deg` (`command`). The server stores the
+joint angles of every photo (`j1_deg`, `j2_deg`).

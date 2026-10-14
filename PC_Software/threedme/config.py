@@ -13,36 +13,58 @@ import yaml
 
 @dataclass
 class AxisConfig:
-    """Maps a firmware MOVE angle (degrees) to a sphere angle (degrees).
+    """Maps a firmware MOVE angle (axis degrees) to a joint angle (degrees).
 
-    sphere_deg = motor_deg * scale + offset_deg
-    min_deg / max_deg are limits in *sphere* degrees (what the planner may use).
+    joint_deg = motor_deg * scale + offset_deg
+    min_deg / max_deg are limits in *joint* degrees (what the planner may use).
     """
     scale: float = 1.0
     offset_deg: float = 0.0
     min_deg: float = 0.0
     max_deg: float = 360.0
 
-    def to_sphere(self, motor_deg: float) -> float:
+    def to_joint(self, motor_deg: float) -> float:
         return motor_deg * self.scale + self.offset_deg
 
-    def to_motor(self, sphere_deg: float) -> float:
-        return (sphere_deg - self.offset_deg) / self.scale
+    def to_motor(self, joint_deg: float) -> float:
+        return (joint_deg - self.offset_deg) / self.scale
+
+    # backwards-compatible name
+    to_sphere = to_joint
 
 
 @dataclass
 class ArmConfig:
-    # Distance from the scan centre to the phone's lens, mm.
-    radius_mm: float = 250.0
-    # Scan centre in world coordinates (world Z is up), mm. Normally 0,0,0.
+    """Arm geometry. Defaults are measured from the 3D-Me 1.2 Fusion model
+    (Hardware/CAD/STEP/3D-Me_1.2/3D-ME_1.2_v2.step).
+
+    kind = "pan_tilt" (3D-Me 1.2): joint 1 turns about the vertical axis; joint 2's
+    axis is horizontal and passes through joint 1's axis. The point where the two
+    axes cross is the scan centre (world origin). Joint 2 carries an L-shaped arm
+    whose plate holds the phone at `radius_mm` from joint 2's axis, looking at it.
+
+    kind = "sphere": the older ideal model, camera on a sphere around the centre.
+    """
+    kind: str = "pan_tilt"
+    # Phone lens distance from joint 2's axis, mm (pan_tilt) or from the centre (sphere).
+    # CAD: arm-2 plate inner face is 144 mm from the axis; minus phone thickness.
+    radius_mm: float = 135.0
+    # Where the lens sits along joint 2's axis, measured from the scan centre, mm.
+    # Negative = toward joint 2's gearbox. CAD: phone plate spans -190 .. -62 mm.
+    camera_axial_mm: float = -100.0
+    # Arm-2 plate extent along joint 2's axis and its distance from the axis, mm.
+    # Used to keep the whole plate (not just the lens) away from the leg.
+    plate_axial_mm: list = field(default_factory=lambda: [-190.0, -62.0])
+    plate_radius_mm: float = 155.0
+    # Scan centre (axes crossing) in world coordinates, mm. CAD: 256.6 mm above the base plate.
     center_mm: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
-    # Axis 1 (firmware M1): azimuth, rotation about the vertical axis.
+    # Joint 1 (firmware M1, base, 100 mm cycloidal 50:1): rotation about vertical, degrees.
     azimuth: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -175.0, 175.0))
-    # Axis 2 (firmware M2): polar angle measured from straight up.
-    # 0 = above the foot, 90 = level with it, 180 = directly under the sole.
-    polar: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, 20.0, 160.0))
-    # Extra roll of the phone about its viewing axis, degrees (0 = phone "up" points
-    # toward the top of the sphere).
+    # Joint 2 (firmware M2, 80 mm cycloidal 30:1): tilt, 0 = phone plate straight above
+    # the axis (camera looking down). CAD collision check: plate hits arm 1 past ~153 deg.
+    polar: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -145.0, 145.0))
+    # Extra roll of the phone about its viewing axis, degrees. The server measures the
+    # real value after the first scan and suggests it.
     camera_roll_deg: float = 0.0
     # Order of angles in the firmware MOVE command: "azimuth,polar" or "polar,azimuth".
     move_order: str = "azimuth,polar"
@@ -75,7 +97,7 @@ class ScanConfig:
     # Discovery sweep: photos per ring, and the polar angle of each ring (degrees).
     # A ring above level sees the leg column; one below sees under the foot.
     discovery_count: int = 8
-    discovery_polar_deg: list = field(default_factory=lambda: [70.0, 105.0])
+    discovery_polar_deg: list = field(default_factory=lambda: [50.0, 95.0])
 
 
 @dataclass
