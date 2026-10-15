@@ -312,6 +312,63 @@ def _export_points(rec: pycolmap.Reconstruction, out: Path) -> tuple[str, str | 
     return str(ply), (str(glb) if glb else None)
 
 
+def _pick_axis_signs(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: Config,
+                     res: PipelineResult) -> dict[str, Pose]:
+    """Check the arm's axis directions against the photos. If the base or arm turns the
+    other way than the model assumes (firmware az.invert / pol.invert), the camera
+    positions come out mirrored. Try all four sign combinations against the SfM
+    cameras and use the one that fits; tell the user which setting to flip."""
+    from .kinematics import pose_from_joints
+    imgs = [i for i in rec.images.values() if i.has_pose and i.name in poses]
+    if len(imgs) < 6:
+        return poses
+    S = np.array([i.projection_center() for i in imgs])
+    Zs = np.array([i.cam_from_world.rotation.matrix()[2] if not callable(i.cam_from_world)
+                   else i.cam_from_world().rotation.matrix()[2] for i in imgs])
+    spread = float(np.sqrt(((S - S.mean(0)) ** 2).sum(1).mean())) or 1.0
+
+    def variant(name, flip1, flip2):
+        out = {}
+        for n, p in poses.items():
+            j1 = -p.j1_deg if flip1 else p.j1_deg
+            j2 = 360.0 - p.j2_deg if flip2 else p.j2_deg      # mirror about the zero pose (j2 = 180)
+            out[n] = pose_from_joints(j1, j2, cfg.arm)
+        return out
+
+    def cost(vp):
+        A = np.array([vp[i.name].center for i in imgs])
+        Z = np.array([vp[i.name].R_cam_from_world[2] for i in imgs])
+        ma, ms = A.mean(0), S.mean(0)
+        U, D, Vt = np.linalg.svd((S - ms).T @ (A - ma) / len(A))
+        E = np.eye(3); E[2, 2] = np.sign(np.linalg.det(U @ Vt))
+        R = U @ E @ Vt
+        s = np.trace(np.diag(D) @ E) / max((A - ma).var(0).sum(), 1e-12)
+        c = float(np.sqrt((np.linalg.norm((s * (R @ (A - ma).T)).T + ms - S, axis=1) ** 2).mean())) / spread
+        d = float(np.sqrt((np.linalg.norm((R @ Z.T).T - Zs, axis=1) ** 2).mean()))
+        return c + d
+
+    options = [("as configured", False, False), ("base reversed", True, False),
+               ("arm reversed", False, True), ("base and arm reversed", True, True)]
+    scored = []
+    for name, f1, f2 in options:
+        vp = poses if not (f1 or f2) else variant(name, f1, f2)
+        scored.append((cost(vp), name, f1, f2, vp))
+    scored.sort(key=lambda t: t[0])
+    base_cost = next(t[0] for t in scored if t[1] == "as configured")
+    best = scored[0]
+    log.info("axis-sign check: %s", ", ".join(f"{t[1]}={t[0]:.3f}" for t in scored))
+    if best[1] != "as configured" and best[0] < 0.6 * base_cost:
+        fix = []
+        if best[2]:
+            fix.append("az.invert")
+        if best[3]:
+            fix.append("pol.invert")
+        res.warnings.append(f"The photos fit the arm better with the {best[1]}. Used that for this scan; "
+                            f"flip {' and '.join(fix)} on the arm (SET <key> 0/1) so the directions match.")
+        return best[4]
+    return poses
+
+
 def _sfm(db: Path, image_dir: Path, sparse: Path, poses: dict[str, Pose],
          cfg: Config, res: PipelineResult) -> pycolmap.Reconstruction | None:
     """Self-calibrating incremental SfM, then snapped onto the arm's coordinate frame.
@@ -326,6 +383,7 @@ def _sfm(db: Path, image_dir: Path, sparse: Path, poses: dict[str, Pose],
     if not poses:
         res.warnings.append("No arm poses: model scale is arbitrary.")
         return rec
+    poses.update(_pick_axis_signs(rec, poses, cfg, res))
     reg = [i for i in rec.images.values() if i.has_pose and i.name in poses]
     sim = None
     if len(reg) >= 3:
@@ -431,6 +489,8 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
     sparse.mkdir(exist_ok=True)
     progress("solving geometry", 0.45)
     rec = None
+    sfm_rec = None
+    poses_trusted = bool(poses)
     if mode in ("hybrid", "unposed"):
         rec = _sfm(db, image_dir, sparse, poses, cfg, res)
         if mode == "hybrid" and (rec is None or rec.num_reg_images() < 0.9 * len(names)):
@@ -438,6 +498,7 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
             # features). Keep what it learned about the lens, then build the model from
             # the arm poses with those calibrated intrinsics.
             if rec is not None and rec.num_reg_images() >= 10:
+                sfm_rec = pycolmap.Reconstruction(rec)          # fallback if the arm poses disagree
                 _adopt_intrinsics(db, rec)
                 _mount_check(rec, poses, cfg, res)      # the partial model is already aligned
                 if res.suggested_camera_roll_deg is not None and \
@@ -458,16 +519,26 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
         _refine(rec, poses, cfg, refine_poses=False)       # intrinsics from fixed poses
         _refine(rec, poses, cfg, refine_poses=True)        # then let poses settle
         rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, clear_points=True)
+        if sfm_rec is not None and rec.num_points3D() < max(300, 0.3 * sfm_rec.num_points3D()):
+            # The photos do not fit the arm poses (wrong zero pose, axis direction or lens
+            # position). Deliver what SfM found from the photos alone instead of nothing.
+            res.warnings.append(
+                f"The photos do not match the arm positions (arm-pose model: {rec.num_points3D()} points, "
+                f"photos alone: {sfm_rec.num_points3D()}). Check the zero pose (phone plate straight ABOVE "
+                "the arm joint, camera looking DOWN) and the axis directions. Delivered the photo-only model.")
+            rec = sfm_rec
+            mode = res.mode = "photos-only"
+            poses_trusted = False
     if rec is None:
         raise RuntimeError("Structure-from-motion failed: no images could be registered. "
                            "Use a textured 3D object (flat targets have no parallax).")
-    if poses:
+    if poses_trusted:
         res.pose_shift_mm = _pose_shift(rec, poses)
         if mode == "hybrid":
             _mount_check(rec, poses, cfg, res)
 
     radius = None
-    if poses:
+    if poses_trusted:
         radius = float(np.mean([np.linalg.norm(p.center) for p in poses.values()]))
     _filter_points(rec, radius_m=radius)
     _remove_isolated(rec)

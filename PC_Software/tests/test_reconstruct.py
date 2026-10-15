@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from threedme.config import load_config
-from threedme.planner import plan_scan
+from threedme.planner import plan_rings, plan_scan
 from threedme.kinematics import pose_from_motor
 from threedme.reconstruct import run_pipeline
 from tests import synth
@@ -17,16 +17,21 @@ ap.add_argument("--focal-error", type=float, default=None,
                 help="start from a focal length off by this fraction (like phone EXIF), e.g. 0.1")
 ap.add_argument("--noise-deg", type=float, default=0.0, help="arm angle error, degrees (1-sigma)")
 ap.add_argument("--mode", default="auto")
+ap.add_argument("--pattern", default=None, help="rings or sphere (default: config)")
+ap.add_argument("--flip", default="", help="simulate a reversed axis on the real arm: az, pol or az,pol")
 a = ap.parse_args()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
-cfg = load_config()
+cfg = load_config("config.yaml")
 W, H, F = 800, 600, 420.0
 if a.focal_error is not None:
     cfg.camera.params = f"{F * (1 + a.focal_error)},{W/2},{H/2},0"
 elif not a.unknown_intrinsics:
     cfg.camera.params = f"{F},{W/2},{H/2},0"
-plan = plan_scan(cfg, quality=a.quality)
+pattern = a.pattern or cfg.scan.pattern
+plan = plan_rings(cfg, a.quality) if pattern == "rings" else plan_scan(cfg, quality=a.quality)
+f1 = -1 if "az" in a.flip else 1
+f2 = -1 if "pol" in a.flip else 1
 out = Path(a.out); img_dir = out / "images"
 rng = np.random.default_rng(0)
 true_poses, cmd_poses = {}, {}
@@ -36,7 +41,7 @@ for k, w in enumerate(plan["waypoints"]):
     name = f"wp_{k:03d}.jpg"
     m1_t = w["motor_1_deg"] + rng.normal(0, a.noise_deg)
     m2_t = w["motor_2_deg"] + rng.normal(0, a.noise_deg)
-    true_poses[name] = pose_from_motor(m1_t, m2_t, cfg.arm)
+    true_poses[name] = pose_from_motor(f1 * m1_t, f2 * m2_t, cfg.arm)
     cmd_poses[name] = pose_from_motor(w["motor_1_deg"], w["motor_2_deg"], cfg.arm)
     if not (img_dir / name).exists():
         import cv2

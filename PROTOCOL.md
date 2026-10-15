@@ -56,7 +56,7 @@ Base URL `http://<pc>:8000`. Optional header `x-api-key` if `server.api_key` is 
 |---|---|---|
 | `GET /health` | | `{ok, version, openmvs, gpu}` |
 | `GET /config` | | arm geometry, scan presets, safety settings |
-| `POST /sessions` | `{name}` | `{session_id, discovery: [Waypoint], presets}` |
+| `POST /sessions` | `{name}` | `{session_id, discovery: [Waypoint], presets}` (discovery is empty with the default `rings` pattern) |
 | `POST /sessions/{id}/photos` | multipart: `file` (JPEG with EXIF), `phase` = `discovery`\|`scan`, `index`, `motor_1_deg`, `motor_2_deg` (or `azimuth_deg`, `polar_deg`) | `{stored, …}` |
 | `POST /sessions/{id}/analyze` | | `{leg: {ankle_mm, axis, radius_mm, source}, diagnostics}` |
 | `POST /sessions/{id}/plan` | `{quality: quick\|standard\|fine, count?, use_default_leg?}` | `{waypoints: [Waypoint], count, skipped_no_go, …}` |
@@ -75,11 +75,14 @@ Session states: `discovery → analyzed → planned → scanning → processing 
 
 World origin = scan centre = where the base axis and the arm-joint axis cross (256.6 mm above the
 base plate), Z up, metres. Firmware angles map to joint angles per axis:
-`joint = motor × scale + offset_deg` (`config.yaml`, identity by default).
+`joint = motor × scale + offset_deg` (`config.yaml`; polar offset 180, see below).
+
+**Firmware zero (Oct 15 2026):** arm straight down, camera under the sole looking up, toes toward the
+back of the arm. Arm (motor 2) 90 = level with the foot, 180 = above the toes looking down.
 
 - **Joint 1 (azimuth, motor 1)**: rotation about Z, positive = counter-clockwise seen from above.
-- **Joint 2 (polar, motor 2)**: tilt about the horizontal arm axis. 0 = phone plate straight above the
-  axis (camera looking down). At joint 1 = 0 the arm axis lies along +X with the arm on the −X side,
+- **Joint 2 (polar, model angle)**: tilt about the horizontal arm axis. Model 0 = phone plate straight
+  above the axis (camera looking down) = firmware arm 180; model 180 = firmware zero. At joint 1 = 0 the arm axis lies along +X with the arm on the −X side,
   and positive tilt swings the plate toward −Y. Full circle (firmware limits ±185°).
 - The lens sits `radius_mm` from the arm axis and `camera_axial_mm` along it, looking straight at the axis.
 

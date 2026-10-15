@@ -32,7 +32,7 @@ from pydantic import BaseModel
 from . import __version__
 from .config import Config, load_config
 from .kinematics import pose_from_joints, pose_from_motor, pose_from_sphere
-from .planner import LegModel, discovery_waypoints, plan_scan
+from .planner import LegModel, discovery_waypoints, plan_rings, plan_scan
 from .analyze import analyze_leg
 from .reconstruct import find_openmvs, run_pipeline
 
@@ -154,7 +154,9 @@ def create_app(cfg: Config) -> FastAPI:
     @app.post("/sessions")
     def new_session(req: NewSession):
         s = store.create(req.name)
-        return {"session_id": s["id"], "discovery": discovery_waypoints(cfg),
+        # The fixed ring pattern needs no leg-finding sweep: it never enters the leg side.
+        disc = [] if cfg.scan.pattern == "rings" else discovery_waypoints(cfg)
+        return {"session_id": s["id"], "discovery": disc,
                 "presets": cfg.scan.presets}
 
     @app.get("/sessions")
@@ -223,7 +225,8 @@ def create_app(cfg: Config) -> FastAPI:
         leg = LegModel.from_dict(s["leg"]) if s.get("leg") and not req.use_default_leg \
             else LegModel.default(cfg)
         try:
-            p = plan_scan(cfg, leg, req.quality, req.count)
+            p = plan_rings(cfg, req.quality) if cfg.scan.pattern == "rings" \
+                else plan_scan(cfg, leg, req.quality, req.count)
         except ValueError as e:
             raise HTTPException(400, str(e))
         store.update(sid, plan=p, state="planned")

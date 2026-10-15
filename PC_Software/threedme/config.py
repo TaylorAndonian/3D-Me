@@ -99,6 +99,14 @@ class ScanConfig:
     # A ring above level sees the leg column; one below sees under the foot.
     discovery_count: int = 8
     discovery_polar_deg: list = field(default_factory=lambda: [50.0, 95.0])
+    # "rings" = the fixed pattern (sole -> full base circles up to 90 deg -> +-limit
+    # sweeps up to 180 deg -> top). "sphere" = the older leg-detecting planner.
+    pattern: str = "rings"
+    ring_presets: dict = field(default_factory=lambda: {
+        "quick": {"arm_step_deg": 22.5, "base_step_deg": 45.0},
+        "standard": {"arm_step_deg": 15.0, "base_step_deg": 30.0},
+        "fine": {"arm_step_deg": 10.0, "base_step_deg": 20.0}})
+    upper_base_limit_deg: float = 100.0   # base range once the arm is at/above 90 deg (leg side)
 
 
 @dataclass

@@ -28,7 +28,14 @@ The dashboard header shows whether OpenMVS was found.
 The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
 `Hardware/CAD/3D-Me_1.2_mechanics.md`). The lens position (`arm.radius_mm` 135 mm,
 `arm.camera_axial_mm` −100 mm) is an estimate, since it depends on how the phone is put in.
-- **Zero pose:** firmware `ZERO` = phone plate straight above the arm joint, camera looking down.
+- **Zero pose:** firmware `ZERO` = arm straight down, camera under the sole looking up, toes toward the
+  back of the arm.
+- **Scan pattern** (`scan.pattern: rings`, default): one photo of the sole; then the arm rises in steps and
+  at each step the base turns a full circle, alternating direction (−180→+180, then +180→−180) so the cable
+  never winds; from arm 90° the base stays within ±100° (away from the leg) and sweeps back and forth while
+  the arm rises to 180°; one photo on top; then home. Presets: quick 36, standard 77, fine 169 photos.
+- **Axis directions:** each scan checks the photos against the arm angles; if the base or arm turns the
+  other way, the result says which of `az.invert` / `pol.invert` to flip (and corrects that scan).
 - **Phone rotation in the mount:** after the first scan the result may say
   "Phone appears rotated 90 deg in its mount: set arm.camera_roll_deg to 90". Do that once.
 - **Foot position:** centre the foot on the point where the two joint axes cross (256.6 mm above the
@@ -40,7 +47,7 @@ The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
 ## How it works
 | Step | Endpoint | What happens |
 |---|---|---|
-| 1 | `POST /sessions` | New scan + a discovery sweep (2 rings of 8 photos, clear of the leg) |
+| 1 | `POST /sessions` | New scan (no discovery sweep with the `rings` pattern) |
 | 2 | `POST /sessions/{id}/photos` | Phone uploads each photo with the angles the arm *reported* |
 | 3 | `POST /sessions/{id}/analyze` | Silhouettes → visual hull → leg cylinder (no-go zone) |
 | 4 | `POST /sessions/{id}/plan` | Fibonacci sphere waypoints, minus unreachable and no-go, serpentine order |
@@ -63,7 +70,9 @@ Command line, no server: `python -m threedme.reconstruct photos/ out/ --poses po
 |---|---|
 | Standard scan (173 photos, full-circle joints), focal 10% off (like phone EXIF), 0.3° random arm error | median surface error **0.27 mm**, cameras within 0.6 mm of truth |
 | Same with **no** focal length at all | median **0.38 mm** |
-| Full API flow (`python -m tests.test_server_flow`) | discovery → leg → plan → upload → GLB |
+| Full API flow (`python -m tests.test_server_flow`) | session → plan → upload → GLB |
+| Ring pattern, standard (77 photos), focal 10% off, 0.3° arm error | median surface error **0.41 mm** |
+| Same with the arm direction reversed on the "real" arm | detected (`pol.invert`), corrected, **0.31 mm** |
 | Phone mounted rotated 90° | detected, suggests `camera_roll_deg: 90` |
 | Leg detection from discovery photos | ankle within ~5 mm; tilt is not trusted at this short reach (axis assumed vertical, radius kept ≥ 60 mm) |
 

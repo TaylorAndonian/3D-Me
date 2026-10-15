@@ -6,7 +6,7 @@ import math
 import numpy as np
 
 from .config import Config
-from .kinematics import (joints_from_sphere, motor_from_joints, plate_points,
+from .kinematics import (joints_from_sphere, motor_from_joints, plate_points, pose_from_motor,
                          pose_from_joints, sphere_angles)
 
 
@@ -157,3 +157,64 @@ def discovery_waypoints(cfg: Config, leg: LegModel | None = None) -> list[dict]:
         row.sort(key=lambda t: t[0], reverse=bool(r % 2))   # serpentine between rings
         joints.extend(row)
     return [w.to_dict() for w in _make_waypoints(joints, cfg)]
+
+
+# --------------------------------------------------------------------------- fixed ring pattern
+def plan_rings(cfg: Config, quality: str = "standard") -> dict:
+    """Taylor's fixed scan pattern, in firmware angles (base = motor 1, arm = motor 2).
+
+    Zero (0, 0): arm straight down, camera under the sole looking up, toes toward the
+    back of the arm. The arm angle goes 0 (under the sole) -> 90 (level, side view)
+    -> 180 (above the toes, looking down).
+
+      1. one photo of the sole at (0, 0)
+      2. arm below 90: raise the arm n deg, turn the base a full circle in steps; the
+         next circle turns the other way (-180 -> +180, then +180 -> -180, ...) so the
+         phone cable never winds more than half a turn
+      3. arm 90..<180: the base stays within +-upper_base_limit_deg (clear of the leg):
+         sweep +limit -> -limit, raise the arm, sweep back, ...
+      4. one photo at the top (0, 180); the phone app then sends HOME (back to zero)
+
+    Rows close to the sole or the top are small circles, so they get proportionally
+    fewer base steps (even spacing over the foot)."""
+    p = cfg.scan.ring_presets.get(quality)
+    if not p:
+        raise ValueError(f"Unknown quality '{quality}'. Choose from {list(cfg.scan.ring_presets)}")
+    arm_step, base_step = float(p["arm_step_deg"]), float(p["base_step_deg"])
+    lim = float(cfg.scan.upper_base_limit_deg)
+
+    lower = []
+    a = arm_step
+    while a < 90.0 - 1e-6:
+        lower.append(a)
+        a += arm_step
+    upper = []
+    a = 90.0
+    while a < 180.0 - 1e-6:
+        upper.append(a)
+        a += arm_step
+
+    moves: list[tuple[float, float]] = [(0.0, 0.0)]             # (base, arm)
+    # Alternate full circles; pick the first direction so the last one ends near +180,
+    # right next to where the first upper sweep starts (+limit).
+    for i, a in enumerate(lower):
+        n = max(4, round(360.0 * math.sin(math.radians(a)) / base_step))
+        step = 360.0 / n
+        forward = (len(lower) - 1 - i) % 2 == 0                 # last ring is forward
+        bases = [-180.0 + k * step for k in range(n)] if forward else [180.0 - k * step for k in range(n)]
+        moves += [(b, a) for b in bases]
+    for i, a in enumerate(upper):
+        n = max(2, round(2 * lim * math.sin(math.radians(a)) / base_step) + 1)
+        bases = list(np.linspace(lim, -lim, n)) if i % 2 == 0 else list(np.linspace(-lim, lim, n))
+        moves += [(float(b), a) for b in bases]
+    moves.append((0.0, 180.0))
+
+    wps = []
+    for k, (b, a) in enumerate(moves):
+        b, a = round(b, 2), round(a, 2)
+        pose = pose_from_motor(b, a, cfg.arm)
+        wps.append(Waypoint(k, round(pose.azimuth_deg, 3), round(pose.polar_deg, 3), b, a,
+                            f"MOVE {b:.2f} {a:.2f}").to_dict())
+    return {"quality": quality, "pattern": "rings", "arm_step_deg": arm_step, "base_step_deg": base_step,
+            "upper_base_limit_deg": lim, "waypoints": wps, "count": len(wps),
+            "skipped_unreachable": 0, "skipped_no_go": 0}

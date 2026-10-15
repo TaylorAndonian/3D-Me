@@ -18,14 +18,12 @@ Complete rewrite for the current board. **Endstops are not used. The TMC2209 UAR
    Join it, open http://192.168.4.1, enter your WiFi under "WiFi". It reboots and joins.
 3. Then use http://footscanner.local/ (or the IP printed on serial).
 4. **Set the reference:** jog the arm to its zero pose, then press **Set zero here** (or send `ZERO`).
-   Zero pose = the phone plate (arm segment 2) straight **above** the arm joint, camera looking
-   down, and the base at whatever position you mark as 0. The position survives reboots
+   Zero pose = arm straight **down**, camera **under the foot looking up** at the sole, toes
+   pointing toward the back of the arm (its upright). The base position at that moment is base 0.
+   Arm 90 = level with the foot, arm 180 = above the toes looking down. The position survives reboots
    (`ref=RESTORED`) unless the motors were released or moved by hand.
-5. **Check directions** with small jogs (from the zero pose):
-   - `JOG AZ 10` must turn the base **counter-clockwise seen from above**.
-   - `JOG POL 10`: stand at the foot position and look at the arm-2 gearbox; the phone plate must
-     swing **counter-clockwise** (its top moves to your left).
-   Cycloidal reducers reverse direction, so expect to need `SET az.invert 1` / `SET pol.invert 1`.
+5. **Directions:** any consistent direction works. The server compares every scan's photos with the
+   arm angles and says if `az.invert` or `pol.invert` should be flipped (it also corrects that scan).
 6. Defaults already match 3D-Me 1.2 (saved in flash once changed):
    `az.ratio 50` (base: 16T:16T belt into the 100 mm cycloidal, 50:1),
    `pol.ratio 30` (arm: 16T:16T belt into the 80 mm cycloidal, 30:1),

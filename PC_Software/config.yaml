@@ -19,9 +19,11 @@ arm:
   plate_radius_mm: 155    # used to keep the whole phone plate clear of the leg
   center_mm: [0, 0, 0]
   # Firmware MOVE angles -> joint angles:  joint = motor * scale + offset_deg
-  # Firmware ZERO pose = phone plate straight above the arm joint (camera looking down).
+  # Firmware ZERO pose = arm straight DOWN, camera under the sole looking UP, toes toward
+  # the back of the arm. Arm 90 = level with the foot, 180 = above the toes looking down.
+  # (The model's joint 2 is 0 with the plate on top, hence offset 180.)
   azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -180, max_deg: 180}   # base joint, 50:1 cycloidal, full circle
-  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: -180, max_deg: 180}   # arm joint, 30:1 cycloidal, full circle
+  polar:   {scale: 1.0, offset_deg: 180.0, min_deg: -180, max_deg: 360} # arm joint, 30:1 cycloidal
   camera_roll_deg: 0      # the server suggests a value after the first scan (see result warnings)
   move_order: "azimuth,polar"
 
@@ -37,6 +39,15 @@ safety:
   default_ankle_mm: [0, 0, 30]
 
 scan:
+  # Fixed pattern (default): sole -> full base circles (alternating direction) up to arm 90
+  # -> base sweeps within +-upper_base_limit_deg up to arm 180 -> top photo -> home.
+  pattern: rings
+  ring_presets:
+    quick:    {arm_step_deg: 22.5, base_step_deg: 45}
+    standard: {arm_step_deg: 15,   base_step_deg: 30}
+    fine:     {arm_step_deg: 10,   base_step_deg: 20}
+  upper_base_limit_deg: 100
+  # Older leg-detecting planner (pattern: sphere) settings:
   presets: {quick: 96, standard: 200, fine: 312}   # points on the full sphere
   discovery_count: 8
   discovery_polar_deg: [50, 95]
