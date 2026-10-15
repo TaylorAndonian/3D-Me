@@ -33,7 +33,7 @@ The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
 - **Scan pattern** (`scan.pattern: rings`, default): one photo of the sole; then the arm rises in steps and
   at each step the base turns a full circle, alternating direction (−180→+180, then +180→−180) so the cable
   never winds; from arm 90° the base stays within ±100° (away from the leg) and sweeps back and forth while
-  the arm rises to 180°; one photo on top; then home. Presets: quick 36, standard 77, fine 169 photos.
+  the arm rises to 180°; one photo on top; then home. Presets (with toe/heel end caps): quick 50, standard 97, fine 199 photos.
 - **Axis directions:** each scan checks the photos against the arm angles; if the base or arm turns the
   other way, the result says which of `az.invert` / `pol.invert` to flip (and corrects that scan).
 - **Phone rotation in the mount:** after the first scan the result may say

@@ -107,6 +107,7 @@ class ScanConfig:
         "standard": {"arm_step_deg": 15.0, "base_step_deg": 30.0},
         "fine": {"arm_step_deg": 10.0, "base_step_deg": 20.0}})
     upper_base_limit_deg: float = 100.0   # base range once the arm is at/above 90 deg (leg side)
+    end_caps: bool = True                  # extra photos facing the toe and heel ends
 
 
 @dataclass

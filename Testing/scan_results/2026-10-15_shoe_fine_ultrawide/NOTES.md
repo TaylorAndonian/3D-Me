@@ -48,3 +48,18 @@ Processing finished but the job was reported "failed": Windows refused the sessi
 `shoe_mesh.glb` = that mesh cropped to the shoe, simplified to 300 k faces and coloured from the dense
 cloud (227 × 183 × 102 mm, scale not yet trusted). `shoe_mesh_views.png` = top / sole / side / 3⁄4.
 The **sole with its tread pattern is reconstructed clearly**; sides are partial, the black fabric upper is thin.
+
+## Lens calibration from this scan (server 0.4.0)
+Fitted the arm model to the 161 SfM cameras (axis directions, camera-in-mount rotation, lens offset):
+- camera roll −177° (phone upside down, as set), tilt −0.6°, pan 0.4° → the phone aims straight at the arm axis
+- lens offset along the arm axis / lens radius = −0.174 → with the CAD radius 135 mm: **camera_axial_mm −24** (was −100)
+- camera-position fit: 19.4 mm (old model) → 7.3 mm median; camera angles agree within 1.3°
+- The absolute scale cannot come from the photos alone: measure the real lens-to-axis distance (radius) once, or
+  scan an object of known size.
+
+## Why the toe and heel were cut flat
+1. OpenMVS crops to a box around the sparse points (+10 %); the sparse points sat on the middle of the shoe →
+   now `--roi-border 60`.
+2. The camera orbits only 129–198 mm (median 166) from the centre while the ends are ±125–145 mm out, so the
+   ends are seen from very close / steep angles. Software: end-cap photos added to the pattern
+   (quick 50, standard 97, fine 199). Hardware: a larger lens radius (~220–250 mm) would fix it properly.

@@ -195,18 +195,30 @@ def plan_rings(cfg: Config, quality: str = "standard") -> dict:
         a += arm_step
 
     moves: list[tuple[float, float]] = [(0.0, 0.0)]             # (base, arm)
+    caps = bool(getattr(cfg.scan, "end_caps", True))
+    h = base_step / 2.0                                          # half a step either side of an end
     # Alternate full circles; pick the first direction so the last one ends near +180,
     # right next to where the first upper sweep starts (+limit).
     for i, a in enumerate(lower):
         n = max(4, round(360.0 * math.sin(math.radians(a)) / base_step))
         step = 360.0 / n
         forward = (len(lower) - 1 - i) % 2 == 0                 # last ring is forward
-        bases = [-180.0 + k * step for k in range(n)] if forward else [180.0 - k * step for k in range(n)]
+        bases = [-180.0 + k * step for k in range(n)]
+        if caps and 40.0 <= a < 90.0:
+            # end caps: extra views just either side of the toe (base 0) and heel (base 180)
+            bases += [-h, h, -180.0 + h, 180.0 - h]
+        if forward:      # -180 -> +180 (angles in [-180, 180))
+            bases = sorted({round(b, 2) for b in bases})
+        else:            # +180 -> -180 (the same directions, written in (-180, 180])
+            bases = sorted({round(180.0 if b <= -180.0 else b, 2) for b in bases}, reverse=True)
         moves += [(b, a) for b in bases]
     for i, a in enumerate(upper):
         n = max(2, round(2 * lim * math.sin(math.radians(a)) / base_step) + 1)
-        bases = list(np.linspace(lim, -lim, n)) if i % 2 == 0 else list(np.linspace(-lim, lim, n))
-        moves += [(float(b), a) for b in bases]
+        bases = [float(b) for b in np.linspace(-lim, lim, n)]
+        if caps and a <= 135.0:
+            bases += [-h, h]                                     # toe end, from above the side
+        bases = sorted({round(b, 2) for b in bases}, reverse=(i % 2 == 0))
+        moves += [(b, a) for b in bases]
     moves.append((0.0, 180.0))
 
     wps = []

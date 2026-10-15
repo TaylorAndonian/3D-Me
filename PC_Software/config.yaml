@@ -12,7 +12,7 @@ arm:
   # (256.6 mm above the base plate in the CAD). Put the middle of the foot there.
   kind: pan_tilt
   radius_mm: 135          # estimate: phone lens to the arm-joint axis (plate face 144 mm minus the phone)
-  camera_axial_mm: -100   # estimate: lens position along the arm-joint axis from the scan centre
+  camera_axial_mm: -24    # lens offset along the arm axis; fitted from the Oct 15 shoe scan (was -100)
                           # (negative = toward the arm-2 gearbox; the plate spans -190 .. -62 mm).
                           # Both depend on how the phone is put in; the reconstruction tolerates that.
   plate_axial_mm: [-190, -62]
