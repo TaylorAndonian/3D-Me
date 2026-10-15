@@ -1,0 +1,24 @@
+{
+  "mode": "hybrid",
+  "workspace": "data\\sessions\\20261015-100145-b9f8\\result",
+  "num_images": 169,
+  "num_registered": 161,
+  "num_points": 4276,
+  "mean_reproj_error_px": 1.282,
+  "mean_track_length": 4.81,
+  "pose_shift_mm": {
+    "mean": 24.67,
+    "max": 82.32
+  },
+  "suggested_camera_roll_deg": -172.5,
+  "mount_tilt_deg": 23.0,
+  "sparse_ply": "data\\sessions\\20261015-100145-b9f8\\result\\sparse_points.ply",
+  "model_glb": "data\\sessions\\20261015-100145-b9f8\\result\\model_points.glb",
+  "dense_mesh": null,
+  "warnings": [
+    "Phone appears rotated -172 deg in its mount: set arm.camera_roll_deg to -172 in config.yaml (leg detection uses it).",
+    "Phone is tilted 23 deg away from the scan centre.",
+    "OpenMVS not found: delivered sparse point cloud only."
+  ],
+  "seconds": 392.6
+}

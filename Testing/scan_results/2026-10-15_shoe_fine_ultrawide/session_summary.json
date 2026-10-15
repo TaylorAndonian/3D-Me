@@ -1,0 +1,17 @@
+{
+  "id": "20261015-100145-b9f8",
+  "name": "Scan Oct 15 10:01",
+  "created": 1792083705.4520774,
+  "state": "done",
+  "plan": {
+    "quality": "fine",
+    "pattern": "rings",
+    "arm_step_deg": 10.0,
+    "base_step_deg": 20.0,
+    "upper_base_limit_deg": 100.0,
+    "count": 169,
+    "skipped_unreachable": 0,
+    "skipped_no_go": 0
+  },
+  "photo_count": 169
+}
