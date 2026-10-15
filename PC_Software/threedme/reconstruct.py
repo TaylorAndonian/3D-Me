@@ -475,7 +475,16 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
     if not glb:
         raise RuntimeError("TextureMesh produced no GLB")
     final = out / "model.glb"
-    shutil.copy(glb, final)
+    # TextureMesh writes the texture as a separate PNG next to the GLB; a lone GLB then shows
+    # up untextured. Re-pack it with the texture embedded so the file is self-contained.
+    try:
+        import trimesh
+        trimesh.load(str(glb)).export(str(final))
+    except Exception as exc:
+        log.warning("could not embed the texture (%s); copying GLB + PNG", exc)
+        shutil.copy(glb, final)
+        for png in mvs.glob("model*.png"):
+            shutil.copy(png, out / png.name)
     return str(final)
 
 
