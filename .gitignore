@@ -35,3 +35,6 @@ Firmware/**/build/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# OpenMVS binaries (download, unzip into PC_Software/tools/openmvs)
+PC_Software/tools/openmvs/

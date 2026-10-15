@@ -403,15 +403,27 @@ def _sfm(db: Path, image_dir: Path, sparse: Path, poses: dict[str, Pose],
 OPENMVS_TOOLS = ["InterfaceCOLMAP", "DensifyPointCloud", "ReconstructMesh", "RefineMesh", "TextureMesh"]
 
 
+def _openmvs_dirs(cfg: Config) -> list[Path]:
+    dirs = []
+    if cfg.reconstruction.openmvs_bin_dir:
+        dirs.append(Path(cfg.reconstruction.openmvs_bin_dir))
+    # Unzipped release in PC_Software/tools/openmvs (any sub-folder, e.g. vc17/x64/Release)
+    tools_root = Path(__file__).resolve().parent.parent / "tools" / "openmvs"
+    if tools_root.exists():
+        dirs += sorted({p.parent for p in tools_root.rglob("InterfaceCOLMAP*")})
+    return dirs
+
+
 def find_openmvs(cfg: Config) -> dict[str, str] | None:
     found = {}
+    dirs = _openmvs_dirs(cfg)
     for tool in OPENMVS_TOOLS:
         cand = None
-        if cfg.reconstruction.openmvs_bin_dir:
+        for d in dirs:
             for ext in ("", ".exe"):
-                p = Path(cfg.reconstruction.openmvs_bin_dir) / f"{tool}{ext}"
-                if p.exists():
-                    cand = str(p)
+                p = d / f"{tool}{ext}"
+                if p.exists() and not cand:
+                    cand = str(p.resolve())          # absolute: the tools run inside the work folder
         cand = cand or shutil.which(tool)
         if not cand:
             return None
@@ -432,6 +444,13 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
         shutil.rmtree(mvs)
     progress("undistorting", 0.72)
     pycolmap.undistort_images(str(mvs), str(rec_dir), str(image_dir))
+    # OpenMVS reads the classic COLMAP text format; COLMAP 4 binaries add rigs/frames it
+    # does not know, so hand it text files only.
+    sp = mvs / "sparse"
+    pycolmap.Reconstruction(str(sp)).write_text(str(sp))
+    for f in list(sp.glob("*.bin")) + [sp / "rigs.txt", sp / "frames.txt"]:
+        if f.exists():
+            f.unlink()
     progress("densifying", 0.76)
     _run([tools["InterfaceCOLMAP"], "-i", ".", "-o", "scene.mvs", "--image-folder", "images"], mvs)
     _run([tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1"], mvs)
