@@ -453,7 +453,11 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
             f.unlink()
     progress("densifying", 0.76)
     _run([tools["InterfaceCOLMAP"], "-i", ".", "-o", "scene.mvs", "--image-folder", "images"], mvs)
-    _run([tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1"], mvs)
+    # OpenMVS guesses a region of interest from the sparse points (+10 %) and cuts
+    # everything outside it. The sparse points mostly sit on the middle of the foot, so
+    # the toe and heel got sliced off flat. Keep a generous border instead.
+    _run([tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1",
+          "--roi-border", "60"], mvs)
     progress("meshing", 0.86)
     _run([tools["ReconstructMesh"], "scene_dense.mvs", "-p", "scene_dense.ply"], mvs)
     mesh = "scene_dense_mesh.ply"
