@@ -456,10 +456,16 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
     _run([tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1"], mvs)
     progress("meshing", 0.86)
     _run([tools["ReconstructMesh"], "scene_dense.mvs", "-p", "scene_dense.ply"], mvs)
-    _run([tools["RefineMesh"], "scene_dense.mvs", "-m", "scene_dense_mesh.ply",
-          "-o", "scene_dense_mesh_refine.mvs", "--scales", "1"], mvs)
+    mesh = "scene_dense_mesh.ply"
+    try:                                   # optional polish; it can fail on big/partial scans
+        _run([tools["RefineMesh"], "scene_dense.mvs", "-m", "scene_dense_mesh.ply",
+              "-o", "scene_dense_mesh_refine.mvs", "--scales", "1"], mvs)
+        if (mvs / "scene_dense_mesh_refine.ply").exists():
+            mesh = "scene_dense_mesh_refine.ply"
+    except RuntimeError as exc:
+        log.warning("RefineMesh failed, texturing the unrefined mesh: %s", str(exc)[:300])
     progress("texturing", 0.93)
-    _run([tools["TextureMesh"], "scene_dense.mvs", "-m", "scene_dense_mesh_refine.ply",
+    _run([tools["TextureMesh"], "scene_dense.mvs", "-m", mesh,
           "-o", "model.mvs", "--export-type", "glb"], mvs)
     glb = next(mvs.glob("model*.glb"), None)
     if not glb:

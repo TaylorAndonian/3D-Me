@@ -36,3 +36,15 @@ Processing finished but the job was reported "failed": Windows refused the sessi
 1. Calibrate lens position (radius / axial offset / tilt) from this scan's SfM cameras.
 2. Dense textured mesh with OpenMVS.
 3. Plain backdrop + lighting; more texture on the subject.
+
+## Dense model (OpenMVS 2.4.0, reprocessed 11:00, 28 min on the PC)
+| Step | Result |
+|---|---|
+| DensifyPointCloud | 3.10 M points (11 min) |
+| ReconstructMesh | 1.42 M vertices, 2.85 M faces |
+| RefineMesh | crashed (several views "not enough images in view") → now optional in the server |
+| TextureMesh | not reached → next run textures the unrefined mesh |
+
+`shoe_mesh.glb` = that mesh cropped to the shoe, simplified to 300 k faces and coloured from the dense
+cloud (227 × 183 × 102 mm, scale not yet trusted). `shoe_mesh_views.png` = top / sole / side / 3⁄4.
+The **sole with its tread pattern is reconstructed clearly**; sides are partial, the black fabric upper is thin.
