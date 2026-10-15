@@ -53,6 +53,18 @@ class CameraController(private val context: Context) {
         capture = ic
     }
 
+    /**
+     * 0.5x = the ultra-wide lens (the lowest zoom ratio the logical back camera offers),
+     * 1.0x = the main lens. Returns the zoom ratio actually applied.
+     */
+    suspend fun setUltraWide(ultra: Boolean): Float {
+        val cam = camera ?: return 1f
+        val min = cam.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
+        val ratio = if (ultra) min else 1f
+        runCatching { cam.cameraControl.setZoomRatio(ratio).await() }
+        return ratio
+    }
+
     /** Meter once on the centre of the frame, then lock exposure + white balance. */
     @OptIn(ExperimentalCamera2Interop::class)
     suspend fun lockForScan(focusDistanceM: Float?) {

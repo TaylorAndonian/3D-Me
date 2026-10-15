@@ -112,7 +112,7 @@ private fun SetupScreen(ui: UiState, vm: ScanViewModel) {
     var confirmZero by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("3D-Me Scanner v0.2 (countdown + volume keys)", style = MaterialTheme.typography.headlineSmall)
+        Text("3D-Me Scanner v0.3 (ultra-wide option)", style = MaterialTheme.typography.headlineSmall)
 
         Card { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Processing server (PC)", style = MaterialTheme.typography.titleSmall)
@@ -164,6 +164,11 @@ private fun SetupScreen(ui: UiState, vm: ScanViewModel) {
             OutlinedTextField(s.startDelayS.toString(), { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(startDelayS = it.coerceIn(0, 120))) } },
                 label = { Text("Countdown before the scan starts (s)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = s.ultraWide, onCheckedChange = { vm.updateSettings(s.copy(ultraWide = it)) })
+                Spacer(Modifier.width(10.dp))
+                Text(if (s.ultraWide) "Ultra-wide lens (0.5x)" else "Main lens (1x)", style = MaterialTheme.typography.bodyMedium)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = s.lockFocus, onCheckedChange = { vm.updateSettings(s.copy(lockFocus = it)) })
                 Spacer(Modifier.width(10.dp))
@@ -222,6 +227,7 @@ private fun ScanScreen(ui: UiState, vm: ScanViewModel, camera: CameraController,
     }
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     LaunchedEffect(previewView) { runCatching { camera.bind(owner, previewView) } }
+    LaunchedEffect(ui.settings.ultraWide) { kotlinx.coroutines.delay(500); camera.setUltraWide(ui.settings.ultraWide) }
     val p = ui.scan
     DisposableEffect(Unit) { vm.scanScreenVisible = true; onDispose { vm.scanScreenVisible = false } }
     val running = p.phase in setOf(Phase.Countdown, Phase.Preparing, Phase.Discovery, Phase.Analyzing, Phase.Scanning, Phase.Uploading, Phase.Processing)

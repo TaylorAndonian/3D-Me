@@ -227,6 +227,8 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
             if (st["tmc"] != "OK") throw IllegalStateException("Arm drivers report a fault (TMC). Check power and run TMC on the arm.")
             server.health()
             val radiusM = server.config().getJSONObject("arm").getDouble("radius_mm") / 1000.0
+            val zoom = camera.setUltraWide(s.ultraWide)
+            log("lens: ${if (zoom < 0.99f) "ultra-wide ${"%.2f".format(zoom)}x" else "main 1x"}")
             camera.lockForScan(if (s.lockFocus) radiusM.toFloat() else null)
 
             val name = "Scan " + SimpleDateFormat("MMM d HH:mm", Locale.US).format(Date())

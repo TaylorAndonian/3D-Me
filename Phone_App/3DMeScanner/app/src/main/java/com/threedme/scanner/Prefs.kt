@@ -11,6 +11,7 @@ data class AppSettings(
     val settleMs: Int = 400,
     val lockFocus: Boolean = false,
     val startDelayS: Int = 15,   // countdown after Start, to mount the phone screen-down
+    val ultraWide: Boolean = true, // 0.5x ultra-wide lens (sees more of the foot up close)
 )
 
 class Prefs(context: Context) {
@@ -24,11 +25,13 @@ class Prefs(context: Context) {
         settleMs = sp.getInt("settle", AppSettings().settleMs),
         lockFocus = sp.getBoolean("lockFocus", false),
         startDelayS = sp.getInt("startDelay", AppSettings().startDelayS),
+        ultraWide = sp.getBoolean("ultraWide", AppSettings().ultraWide),
     )
 
     fun save(s: AppSettings) = sp.edit()
         .putString("server", s.serverUrl).putString("key", s.apiKey).putString("arm", s.armAddress)
         .putString("quality", s.quality).putInt("settle", s.settleMs).putBoolean("lockFocus", s.lockFocus)
         .putInt("startDelay", s.startDelayS)
+        .putBoolean("ultraWide", s.ultraWide)
         .apply()
 }
