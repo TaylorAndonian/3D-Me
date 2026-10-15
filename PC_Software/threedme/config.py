@@ -87,9 +87,9 @@ class SafetyConfig:
     # Space to keep between the phone/arm tip and the leg, mm.
     leg_clearance_mm: float = 60.0
     # Fallback leg model used until /analyze has run: a vertical cylinder.
-    default_leg_radius_mm: float = 60.0
+    default_leg_radius_mm: float = 70.0
     default_leg_axis: list = field(default_factory=lambda: [0.0, 0.0, 1.0])
-    default_ankle_mm: list = field(default_factory=lambda: [-40.0, 0.0, 30.0])
+    default_ankle_mm: list = field(default_factory=lambda: [0.0, 0.0, 30.0])
 
 
 @dataclass

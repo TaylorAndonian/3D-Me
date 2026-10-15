@@ -32,9 +32,9 @@ camera:
 
 safety:
   leg_clearance_mm: 60   # keep the phone at least this far from the leg
-  default_leg_radius_mm: 60
+  default_leg_radius_mm: 70   # centred + a bit wider: foot can face any way
   default_leg_axis: [0, 0, 1]
-  default_ankle_mm: [-40, 0, 30]
+  default_ankle_mm: [0, 0, 30]
 
 scan:
   presets: {quick: 96, standard: 200, fine: 312}   # points on the full sphere
