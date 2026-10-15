@@ -29,7 +29,7 @@ Complete rewrite for the current board. **Endstops are not used.**
 6. Defaults already match 3D-Me 1.2 (saved in flash once changed):
    `az.ratio 50` (base: 16T:16T belt into the 100 mm cycloidal, 50:1),
    `pol.ratio 30` (arm: 16T:16T belt into the 80 mm cycloidal, 30:1),
-   limits `pol` −145..145 (the plate hits arm 1 past ~153°), `az` −185..185,
+   limits −185..185 on both joints (full circle),
    speed `SET speed 30` (deg/s), `SET accel 60`, motor current `SET current 600` (mA —
    raise toward the motor's rating if it skips; the 37 mm NEMA 17 is usually ~1 A max).
 

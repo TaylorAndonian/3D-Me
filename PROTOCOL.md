@@ -80,7 +80,7 @@ base plate), Z up, metres. Firmware angles map to joint angles per axis:
 - **Joint 1 (azimuth, motor 1)**: rotation about Z, positive = counter-clockwise seen from above.
 - **Joint 2 (polar, motor 2)**: tilt about the horizontal arm axis. 0 = phone plate straight above the
   axis (camera looking down). At joint 1 = 0 the arm axis lies along +X with the arm on the −X side,
-  and positive tilt swings the plate toward −Y. Limits ±145°.
+  and positive tilt swings the plate toward −Y. Full circle (firmware limits ±185°).
 - The lens sits `radius_mm` from the arm axis and `camera_axial_mm` along it, looking straight at the axis.
 
 Waypoint `azimuth_deg` / `polar_deg` are the viewing direction from the scan centre (0 polar = from above).

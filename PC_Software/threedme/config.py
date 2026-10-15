@@ -47,9 +47,10 @@ class ArmConfig:
     """
     kind: str = "pan_tilt"
     # Phone lens distance from joint 2's axis, mm (pan_tilt) or from the centre (sphere).
-    # CAD: arm-2 plate inner face is 144 mm from the axis; minus phone thickness.
+    # Estimate: arm-2 plate face is 144 mm from the axis (CAD), minus a typical phone.
+    # It varies with how the user puts the phone in; the reconstruction tolerates that.
     radius_mm: float = 135.0
-    # Where the lens sits along joint 2's axis, measured from the scan centre, mm.
+    # Where the lens sits along joint 2's axis, measured from the scan centre, mm (estimate).
     # Negative = toward joint 2's gearbox. CAD: phone plate spans -190 .. -62 mm.
     camera_axial_mm: float = -100.0
     # Arm-2 plate extent along joint 2's axis and its distance from the axis, mm.
@@ -59,10 +60,10 @@ class ArmConfig:
     # Scan centre (axes crossing) in world coordinates, mm. CAD: 256.6 mm above the base plate.
     center_mm: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     # Joint 1 (firmware M1, base, 100 mm cycloidal 50:1): rotation about vertical, degrees.
-    azimuth: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -175.0, 175.0))
+    azimuth: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -180.0, 180.0))
     # Joint 2 (firmware M2, 80 mm cycloidal 30:1): tilt, 0 = phone plate straight above
-    # the axis (camera looking down). CAD collision check: plate hits arm 1 past ~153 deg.
-    polar: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -145.0, 145.0))
+    # the axis (camera looking down). Full circle.
+    polar: AxisConfig = field(default_factory=lambda: AxisConfig(1.0, 0.0, -180.0, 180.0))
     # Extra roll of the phone about its viewing axis, degrees. The server measures the
     # real value after the first scan and suggests it.
     camera_roll_deg: float = 0.0

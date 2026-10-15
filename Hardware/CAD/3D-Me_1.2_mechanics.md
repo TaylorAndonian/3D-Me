@@ -41,21 +41,21 @@ Centre distance for a closed loop with equal pulleys: C = (L − 16 × 2 mm) / 2
 | Scan centre height above base plate | 256.6 mm | foot placement |
 | Base reducer | Ø100 mm, 76.6 mm tall | — |
 | Arm reducer | 80 × 80 × 44 mm, axis 256.6 mm up | — |
-| Arm-2 phone plate face → arm-joint axis | 144.1 mm (outer face 165 mm) | `arm.radius_mm` = 144 − phone ≈ **135** |
+| Arm-2 phone plate face → arm-joint axis | 144.1 mm (outer face 165 mm) | `arm.radius_mm` = 144 − phone ≈ **135** (estimate) |
 | Arm-2 plate extent along the joint axis | −190 … −62 mm from the scan centre | `arm.plate_axial_mm` |
-| Arm-joint free travel (collision sweep of arm 2 vs. arm 1 + base) | about ±153° from "plate on top" | firmware/server limit **±145°** |
+| Joint travel | full 360° on both joints | firmware limits ±185°, server ±180° |
 | Arm segment 1 | 275 × 100 × 220 mm | — |
 | Arm segment 2 | 174 × 80 × 205 mm | — |
 | PCB holder | 61 × 110 × 5 mm | — |
 
-What the limit means: the phone plate collides with arm segment 1's horizontal run when it points straight
-down. The camera can only see the sole from about 35° below level.
+CAD note: in the exported assembly (`3D-ME_1.2_v2`), with the plate pointing straight down, its outer face
+(165 mm from the axis, lowest point z = 91.6 mm) overlaps the top of arm segment 1's flat run (z = 96.3 mm)
+by about 5 mm. The real arm turns a full circle, so this is a difference between the model and the build.
 
-## Still to measure on the real arm
-- **Lens position**: distance from the lens to the arm-joint axis (`radius_mm`), and position along the axis
-  (`camera_axial_mm`, default −100 mm). These set the scale of every scan.
-- **Phone orientation** in its mount. The server measures it after the first scan and tells you `camera_roll_deg`.
-- Joint directions (see above).
+## Estimates and checks
+- **Lens position** depends on how the phone is put in: estimates `radius_mm` 135, `camera_axial_mm` −100.
+- **Phone orientation** in its mount: the server measures it on every scan and corrects for it.
+- Joint directions: check once with `JOG` (see the firmware README).
 
 ## Parts list (non-printed)
 | Qty | Part | Use |

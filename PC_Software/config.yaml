@@ -11,16 +11,17 @@ arm:
   # World origin = scan centre = where the base axis and the arm-joint axis cross
   # (256.6 mm above the base plate in the CAD). Put the middle of the foot there.
   kind: pan_tilt
-  radius_mm: 135          # phone LENS to the arm-joint axis. CAD plate face is 144 mm; minus phone thickness. MEASURE.
-  camera_axial_mm: -100   # lens position along the arm-joint axis from the scan centre (negative = toward
-                          # the arm-2 gearbox). The plate spans -190 .. -62 mm. MEASURE where the lens sits.
+  radius_mm: 135          # estimate: phone lens to the arm-joint axis (plate face 144 mm minus the phone)
+  camera_axial_mm: -100   # estimate: lens position along the arm-joint axis from the scan centre
+                          # (negative = toward the arm-2 gearbox; the plate spans -190 .. -62 mm).
+                          # Both depend on how the phone is put in; the reconstruction tolerates that.
   plate_axial_mm: [-190, -62]
   plate_radius_mm: 155    # used to keep the whole phone plate clear of the leg
   center_mm: [0, 0, 0]
   # Firmware MOVE angles -> joint angles:  joint = motor * scale + offset_deg
   # Firmware ZERO pose = phone plate straight above the arm joint (camera looking down).
-  azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -175, max_deg: 175}   # base joint, 50:1 cycloidal
-  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: -145, max_deg: 145}   # arm joint, 30:1 cycloidal
+  azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -180, max_deg: 180}   # base joint, 50:1 cycloidal, full circle
+  polar:   {scale: 1.0, offset_deg: 0.0, min_deg: -180, max_deg: 180}   # arm joint, 30:1 cycloidal, full circle
   camera_roll_deg: 0      # the server suggests a value after the first scan (see result warnings)
   move_order: "azimuth,polar"
 
