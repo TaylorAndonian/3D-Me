@@ -55,13 +55,31 @@ class Store:
         return d
 
     def load(self, sid: str) -> dict:
-        return json.loads((self.dir(sid) / "session.json").read_text(encoding="utf-8"))
+        with self.lock:                      # never read while save() swaps the file
+            return json.loads(self._read(self.dir(sid) / "session.json"))
+
+    @staticmethod
+    def _read(p: Path) -> str:
+        for attempt in range(40):
+            try:
+                return p.read_text(encoding="utf-8")
+            except PermissionError:          # Windows: file briefly held by antivirus/indexer
+                time.sleep(0.05)
+        return p.read_text(encoding="utf-8")
 
     def save(self, sid: str, data: dict):
         with self.lock:
             p = self.root / sid / "session.json"
             tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, indent=2))
+            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            # Windows refuses to replace a file another process has open (Defender,
+            # search indexer, a viewer). Retry for up to ~5 s instead of failing the job.
+            for attempt in range(100):
+                try:
+                    tmp.replace(p)
+                    return
+                except PermissionError:
+                    time.sleep(0.05)
             tmp.replace(p)
 
     def update(self, sid: str, **changes) -> dict:
@@ -84,7 +102,8 @@ class Store:
         out = []
         for d in sorted(self.root.iterdir(), reverse=True):
             if (d / "session.json").exists():
-                s = json.loads((d / "session.json").read_text(encoding="utf-8"))
+                with self.lock:
+                    s = json.loads(self._read(d / "session.json"))
                 out.append({k: s.get(k) for k in ("id", "name", "state", "created")} |
                            {"photos": len(s.get("photos", {})),
                             "has_model": (d / "result" / "model.glb").exists() or

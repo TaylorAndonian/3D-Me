@@ -24,7 +24,7 @@ arm:
   # (The model's joint 2 is 0 with the plate on top, hence offset 180.)
   azimuth: {scale: 1.0, offset_deg: 0.0, min_deg: -180, max_deg: 180}   # base joint, 50:1 cycloidal, full circle
   polar:   {scale: 1.0, offset_deg: 180.0, min_deg: -180, max_deg: 360} # arm joint, 30:1 cycloidal
-  camera_roll_deg: 0      # the server suggests a value after the first scan (see result warnings)
+  camera_roll_deg: 180   # phone sits upside down in the mount (measured from the Oct 15 shoe scan)
   move_order: "azimuth,polar"
 
 camera:
