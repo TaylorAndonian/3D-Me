@@ -6,7 +6,6 @@
 //   green fast blink   moving
 //   green slow blink   position restored from flash (run ZERO to be certain)
 //   red slow blink     not referenced: jog to the zero pose and send ZERO
-//   red solid          fault (TMC2209 UART check failed)
 //   red+green          WiFi setup access point active (overlay blink)
 // =============================================================================
 #include <Wire.h>

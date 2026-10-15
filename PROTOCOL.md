@@ -11,23 +11,23 @@ Three programs, two links:
 The phone drives every scan: it asks the server where to go, moves the arm there, takes the
 photo, and uploads it together with the angles the **arm reported** after the move.
 
-## 1. Arm (firmware v2.1.0)
+## 1. Arm (firmware v2.2.0)
 
 - Transport: TCP port 23 (mDNS `footscanner.local`, service `_3dme._tcp`), USB serial 115200,
   or `GET http://footscanner.local/api?c=<command>` (no WAIT over HTTP).
 - One command per line (`\n`). Keywords are case-insensitive, arguments keep their case.
 - **Every reply is exactly one line starting with `OK` or `ERR`.** On TCP connect the arm sends a
-  banner line `OK 3D-Me arm fw=2.1.0`.
+  banner line `OK 3D-Me arm fw=2.2.0`.
 - Angles are **axis degrees** (after the gearbox). Axis 1 = azimuth, axis 2 = polar.
 - There are no endstops. The reference is set with `ZERO` at the zero pose and saved in flash.
 
 | Command | Reply | Notes |
 |---|---|---|
 | `PING` | `OK PONG` | |
-| `VERSION` | `OK fw=2.1.0 board=1.0.0 uptime_s=…` | |
-| `STATUS` | `OK state=IDLE\|MOVING\|RELEASED ref=YES\|RESTORED\|NO az=… pol=… target_az=… target_pol=… tmc=OK\|FAIL mode=STA ssid=… ip=… rssi=…` | always answers, even while moving |
+| `VERSION` | `OK fw=2.2.0 board=1.0.0 uptime_s=…` | |
+| `STATUS` | `OK state=IDLE\|MOVING\|RELEASED ref=YES\|RESTORED\|NO az=… pol=… target_az=… target_pol=… tmc=OK drivers=step_dir mode=STA ssid=… ip=… rssi=…` | always answers, even while moving |
 | `POS` | `OK az=12.345 pol=67.890` | |
-| `MOVE <az> <pol>` | `OK` immediately | `ERR BUSY`, `ERR NOT_REFERENCED`, `ERR LIMIT …`, `ERR TMC …` |
+| `MOVE <az> <pol>` | `OK` immediately | `ERR BUSY`, `ERR NOT_REFERENCED`, `ERR LIMIT …` |
 | `MOVR <daz> <dpol>` | `OK` | relative |
 | `WAIT [timeout_ms]` | `OK az=… pol=…` when motion has stopped | `ERR TIMEOUT …`; default 120000 ms |
 | `HOME` | `OK` | moves to 0,0 (needs reference) |
@@ -36,15 +36,15 @@ photo, and uploads it together with the angles the **arm reported** after the mo
 | `STOP` / `ESTOP` | `OK` | decelerate / immediate |
 | `RELEASE` | `OK …` | motors off, reference cleared |
 | `ENABLE` | `OK` | motors on |
-| `TMC` / `TMC INIT` / `TMC SG` | `OK az=OK(ver=0x21,ustep=16,ma=…) pol=…` | `SG` = StallGuard readings |
+| `TMC` | `OK mode=step_dir az_ustep=8 pol_ustep=32 current=VREF_pot` | drivers run standalone, no UART |
 | `SET <key> <value>` | `OK key=value` | saved in flash; keys below |
 | `GET <key>\|ALL` | `OK key=value …` | |
 | `LED RED\|GREEN ON\|OFF\|AUTO` | `OK` | |
 | `WIFI STATUS\|SCAN\|CONNECT <ssid> [pass]\|FORGET\|AP` | `OK …` | CONNECT/FORGET reboot |
 | `OTA`, `REBOOT`, `FACTORY_RESET`, `HELP` | `OK …` | |
 
-Settings keys: `az.ratio az.invert az.min az.max pol.ratio pol.invert pol.min pol.max spr
-microsteps speed accel current hold stealth restore tmc_override hostname`.
+Settings keys: `az.ratio az.invert az.min az.max az.microsteps pol.ratio pol.invert pol.min pol.max
+pol.microsteps spr speed accel restore hostname`.
 
 Typical move: `MOVE 45 120` → `OK`, then `WAIT 60000` → `OK az=45.000 pol=120.000`.
 

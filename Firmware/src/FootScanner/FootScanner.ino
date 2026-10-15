@@ -1,10 +1,10 @@
 // =============================================================================
 // FootScanner.ino — 3D-Me arm firmware v2 — XIAO ESP32-C3 on Controller Board v1.0.0
 //
-// Two-axis camera arm: AZIMUTH (motor 1) and POLAR (motor 2), both TMC2209.
+// Two-axis camera arm: AZIMUTH (motor 1) and POLAR (motor 2), both TMC2209 in standalone step/dir mode.
 // No endstops. Control over USB serial (115200), TCP :23, or the web page.
 //
-// Libraries (Arduino Library Manager): FastAccelStepper, TMCStepper
+// Libraries (Arduino Library Manager): FastAccelStepper (TMCStepper is no longer needed)
 // Board: "XIAO_ESP32C3" (esp32 by Espressif, core 3.x)
 // =============================================================================
 #include <WiFi.h>
@@ -191,7 +191,7 @@ void setup() {
   settings.load();
   leds.begin();
   drivers.begin();
-  Serial.println(String(drivers.ok() ? "# TMC2209 " : "# TMC2209 FAULT ") + drivers.report());
+  Serial.println("# TMC2209 standalone (no UART): " + drivers.report());
   if (!motion.begin()) Serial.println("# ERROR: stepper engine init failed");
   Serial.println("# reference: " + String(motion.ref == RefState::Restored ? "restored from flash" :
                                            "none - jog to the zero pose and send ZERO"));

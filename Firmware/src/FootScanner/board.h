@@ -7,7 +7,7 @@
 // =============================================================================
 #include <Arduino.h>
 
-#define FW_VERSION      "2.1.0"
+#define FW_VERSION      "2.2.0"
 #define BOARD_REV       "1.0.0"
 
 // Mechanics (3D-Me 1.2): both motors drive their cycloidal gearbox through a
@@ -26,11 +26,9 @@
 #define PIN_POL_DIR     D8      // GPIO8  (strapping pin)
 #define TMC_POL_ADDR    1
 
-// ---- TMC2209 single-wire UART: TX -> R1 (1k) -> PDN_UART bus <- RX ----------
+// ---- TMC2209 UART bus (NOT USED: drivers run standalone; TX held high) -------
 #define PIN_TMC_TX      D6      // GPIO21
 #define PIN_TMC_RX      D7      // GPIO20
-#define TMC_BAUD        115200
-#define TMC_R_SENSE     0.11f   // SilentStepStick / BTT TMC2209 sense resistor
 
 // ---- I2C -> PCF8574 (U1, A0..A2 = GND -> 0x20) ------------------------------
 #define PIN_SDA         D4      // GPIO6

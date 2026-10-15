@@ -499,7 +499,7 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
 def poses_from_json(path: str | Path, cfg: Config) -> dict[str, Pose]:
     """Load {filename: {j1_deg, j2_deg} or {azimuth_deg, polar_deg}} (as saved by the server)."""
     from .kinematics import pose_from_joints, pose_from_sphere
-    data = json.loads(Path(path).read_text())
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     return {name: (pose_from_joints(v["j1_deg"], v["j2_deg"], cfg.arm) if "j1_deg" in v
                    else pose_from_sphere(v["azimuth_deg"], v["polar_deg"], cfg.arm))
             for name, v in data.items()}

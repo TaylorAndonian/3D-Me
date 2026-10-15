@@ -69,7 +69,6 @@ class Cli {
     if (cmd == "JOG") {                          // allowed without a reference, ignores limits
       if (n < 3) return "ERR ARGS JOG AZ|POL <deg>";
       if (motion.moving()) return "ERR BUSY";
-      if (!drivers.ok() && !settings.s.tmcOverride) return "ERR TMC " + drivers.report();
       String ax = args[1]; ax.toUpperCase();
       float d = args[2].toFloat();
       if (fabsf(d) > 90) return "ERR LIMIT jog max 90 deg per command";
@@ -90,14 +89,7 @@ class Cli {
     if (cmd == "RELEASE") { motion.release(); return "OK motors free, reference cleared"; }
     if (cmd == "ENABLE")  { motion.enable();  return "OK"; }
 
-    if (cmd == "TMC") {
-      if (n > 1) {
-        String sub = args[1]; sub.toUpperCase();
-        if (sub == "INIT") { if (motion.moving()) return "ERR BUSY"; drivers.configure(); }
-        else if (sub == "SG") return "OK " + drivers.stallguard();
-      }
-      return String(drivers.ok() ? "OK " : "ERR TMC ") + drivers.report();
-    }
+    if (cmd == "TMC" || cmd == "DRIVERS") return "OK " + drivers.report();   // standalone step/dir, no UART
 
     if (cmd == "SET") {
       if (n < 3) return "ERR ARGS SET <key> <value>";
@@ -159,13 +151,12 @@ class Cli {
     const char* rf = motion.ref == RefState::Set ? "YES" : motion.ref == RefState::Restored ? "RESTORED" : "NO";
     return String("state=") + st + " ref=" + rf + " " + pos() +
            " target_az=" + String(motion.targetAz, 3) + " target_pol=" + String(motion.targetPol, 3) +
-           " tmc=" + (drivers.ok() ? "OK" : "FAIL") + " " + netStatus();
+           " tmc=OK drivers=step_dir " + netStatus();
   }
 
  private:
   String motionGuard() {
     if (motion.moving()) return "ERR BUSY";
-    if (!drivers.ok() && !settings.s.tmcOverride) return "ERR TMC " + drivers.report();
     if (!motion.referenced()) return "ERR NOT_REFERENCED jog to the zero pose, then send ZERO";
     return "";
   }
@@ -176,7 +167,6 @@ class Cli {
     String err = settings.set(key, value);
     if (err.length()) return "ERR " + err;
     String k = key; k.toLowerCase();
-    if (k == "microsteps" || k == "current" || k == "hold" || k == "stealth") drivers.configure();
     motion.applyConfig();
     motion.setPosition(a, p);
     return "OK " + k + "=" + settings.get(k);
@@ -208,7 +198,7 @@ class Cli {
 
   static String help() {
     return "OK commands: PING VERSION STATUS POS WAIT [ms] | MOVE az pol | MOVR daz dpol | HOME | "
-           "JOG AZ|POL deg | ZERO [az pol] | STOP | ESTOP | RELEASE | ENABLE | TMC [INIT|SG] | "
+           "JOG AZ|POL deg | ZERO [az pol] | STOP | ESTOP | RELEASE | ENABLE | TMC | "
            "SET key value | GET key|ALL | LED RED|GREEN ON|OFF|AUTO | "
            "WIFI STATUS|SCAN|CONNECT ssid [pass]|FORGET|AP | OTA | REBOOT | FACTORY_RESET";
   }

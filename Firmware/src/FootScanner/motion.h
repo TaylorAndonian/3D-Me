@@ -18,7 +18,7 @@ struct Axis {
 
   float stepsPerDeg() const {
     const Settings& s = settings.s;
-    return (float)s.stepsPerRev * s.microsteps * cfg->ratio / 360.0f;
+    return (float)s.stepsPerRev * cfg->microsteps * cfg->ratio / 360.0f;
   }
   int32_t toSteps(float deg) const { return lroundf(deg * stepsPerDeg()); }
   float toDeg(int32_t steps) const { return steps / stepsPerDeg(); }

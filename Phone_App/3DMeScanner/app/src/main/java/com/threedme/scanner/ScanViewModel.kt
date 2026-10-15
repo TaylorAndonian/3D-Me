@@ -1,6 +1,8 @@
 package com.threedme.scanner
 
 import android.app.Application
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,7 +20,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class Phase { Idle, Preparing, Discovery, Analyzing, Scanning, Uploading, Processing, Done, Failed, Cancelled }
+enum class Phase { Idle, Countdown, Preparing, Discovery, Analyzing, Scanning, Uploading, Processing, Done, Failed, Cancelled }
 
 data class ScanProgress(
     val phase: Phase = Phase.Idle,
@@ -115,6 +117,12 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         scanJob = viewModelScope.launch { runScan(camera) }
     }
 
+    /** True while a scan (including its start countdown) is in progress. */
+    val scanRunning: Boolean get() = scanJob?.isActive == true
+
+    /** The Scan screen is showing (camera bound), so a volume-key start is allowed. */
+    @Volatile var scanScreenVisible = false
+
     fun cancelScan() {
         scanJob?.cancel()
         viewModelScope.launch { runCatching { armClient().cmd("STOP") } }
@@ -200,6 +208,19 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         val server = server()
         val arm = armClient()
         try {
+            // Countdown so the phone can be put in the mount screen-down after pressing Start.
+            if (s.startDelayS > 0) {
+                val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 80) }.getOrNull()
+                try {
+                    for (t in s.startDelayS downTo 1) {
+                        progress { ScanProgress(phase = Phase.Countdown,
+                            message = "Starting in $t s: mount the phone now (volume down cancels)") }
+                        tone?.startTone(if (t <= 3) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 120)
+                        delay(1000)
+                    }
+                    tone?.startTone(ToneGenerator.TONE_PROP_ACK, 300)
+                } finally { tone?.release() }
+            }
             progress { ScanProgress(phase = Phase.Preparing, message = "Checking arm and server") }
             val st = arm.status()
             if (st["ref"] == "NO") throw IllegalStateException("Arm has no position reference. Jog it to the zero pose and press Set zero.")

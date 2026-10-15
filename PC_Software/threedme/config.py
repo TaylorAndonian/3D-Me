@@ -150,5 +150,5 @@ def _merge(dc, values: dict):
 def load_config(path: str | Path | None = None) -> Config:
     cfg = Config()
     if path and Path(path).exists():
-        _merge(cfg, yaml.safe_load(Path(path).read_text()) or {})
+        _merge(cfg, yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {})
     return cfg

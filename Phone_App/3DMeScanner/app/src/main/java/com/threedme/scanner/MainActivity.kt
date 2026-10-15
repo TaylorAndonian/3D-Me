@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -58,6 +59,20 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    // The screen faces the mount during a scan, so the volume keys (or a Bluetooth selfie
+    // remote, which sends volume-up) control it: up = start, down = stop.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount == 0) when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> {
+                if (vm.scanScreenVisible && !vm.scanRunning && vm.ui.value.armReferenced) { vm.startScan(camera); return true }
+            }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                if (vm.scanRunning) { vm.cancelScan(); return true }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
 }
 
 private enum class Tab(val label: String) { Setup("Setup"), Scan("Scan"), Results("Results") }
@@ -97,7 +112,7 @@ private fun SetupScreen(ui: UiState, vm: ScanViewModel) {
     var confirmZero by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("3D-Me Scanner", style = MaterialTheme.typography.headlineSmall)
+        Text("3D-Me Scanner v0.2 (countdown + volume keys)", style = MaterialTheme.typography.headlineSmall)
 
         Card { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Processing server (PC)", style = MaterialTheme.typography.titleSmall)
@@ -145,6 +160,9 @@ private fun SetupScreen(ui: UiState, vm: ScanViewModel) {
             }
             OutlinedTextField(s.settleMs.toString(), { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(settleMs = it.coerceIn(0, 5000))) } },
                 label = { Text("Settle time after each move (ms)") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(s.startDelayS.toString(), { v -> v.toIntOrNull()?.let { vm.updateSettings(s.copy(startDelayS = it.coerceIn(0, 120))) } },
+                label = { Text("Countdown before the scan starts (s)") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = s.lockFocus, onCheckedChange = { vm.updateSettings(s.copy(lockFocus = it)) })
@@ -205,7 +223,8 @@ private fun ScanScreen(ui: UiState, vm: ScanViewModel, camera: CameraController,
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     LaunchedEffect(previewView) { runCatching { camera.bind(owner, previewView) } }
     val p = ui.scan
-    val running = p.phase in setOf(Phase.Preparing, Phase.Discovery, Phase.Analyzing, Phase.Scanning, Phase.Uploading, Phase.Processing)
+    DisposableEffect(Unit) { vm.scanScreenVisible = true; onDispose { vm.scanScreenVisible = false } }
+    val running = p.phase in setOf(Phase.Countdown, Phase.Preparing, Phase.Discovery, Phase.Analyzing, Phase.Scanning, Phase.Uploading, Phase.Processing)
 
     Column(Modifier.fillMaxSize()) {
         AndroidView({ previewView }, Modifier.fillMaxWidth().weight(1f).background(Color.Black))
@@ -230,6 +249,8 @@ private fun ScanScreen(ui: UiState, vm: ScanViewModel, camera: CameraController,
                 Text("Arm not ready: ${ui.armStatus}. Use Setup to set zero.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error)
             }
+            Text("Press Start (or volume up) and mount the phone during the countdown. Volume down stops the scan.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Keep the patient still. The arm stays clear of the leg automatically.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

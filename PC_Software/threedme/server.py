@@ -55,7 +55,7 @@ class Store:
         return d
 
     def load(self, sid: str) -> dict:
-        return json.loads((self.dir(sid) / "session.json").read_text())
+        return json.loads((self.dir(sid) / "session.json").read_text(encoding="utf-8"))
 
     def save(self, sid: str, data: dict):
         with self.lock:
@@ -84,7 +84,7 @@ class Store:
         out = []
         for d in sorted(self.root.iterdir(), reverse=True):
             if (d / "session.json").exists():
-                s = json.loads((d / "session.json").read_text())
+                s = json.loads((d / "session.json").read_text(encoding="utf-8"))
                 out.append({k: s.get(k) for k in ("id", "name", "state", "created")} |
                            {"photos": len(s.get("photos", {})),
                             "has_model": (d / "result" / "model.glb").exists() or
@@ -271,7 +271,7 @@ def create_app(cfg: Config) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index():
-        return (Path(__file__).parent / "static" / "index.html").read_text()
+        return (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 
     return app
 

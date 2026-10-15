@@ -1,19 +1,19 @@
-# FootScanner firmware v2.1.0 (XIAO ESP32-C3, Controller Board v1.0.0, arm 3D-Me 1.2)
+# FootScanner firmware v2.2.0 (XIAO ESP32-C3, Controller Board v1.0.0, arm 3D-Me 1.2)
 
-Complete rewrite for the current board. **Endstops are not used.**
+Complete rewrite for the current board. **Endstops are not used. The TMC2209 UART is not used**: both drivers run standalone (step/dir).
 
 ## Build & flash
 - Arduino IDE 2 → Boards Manager: **esp32 by Espressif** (3.x). Board: **XIAO_ESP32C3**.
-- Library Manager: **FastAccelStepper** and **TMCStepper**.
+- Library Manager: **FastAccelStepper** (TMCStepper is no longer needed).
 - Open `FootScanner.ino`, upload over USB.
-- Prebuilt: `Firmware/releases/v2.1.0/FootScanner_v2.1.0.bin` (app image, for OTA / web update)
-  and `FootScanner_v2.1.0_merged.bin` (full flash at offset 0x0 with esptool or a web flasher).
+- Prebuilt: `Firmware/releases/v2.2.0/FootScanner_v2.2.0.bin` (app image, for OTA / web update)
+  and `FootScanner_v2.2.0_merged.bin` (full flash at offset 0x0 with esptool or a web flasher).
 - After the first USB flash you can update over WiFi: Arduino IDE network port
   (`footscanner.local`), or upload the `.bin` on the web page.
 
 ## First-time setup
-1. Power the board (24 V) and USB. Serial monitor at 115200 should show `TMC2209 OK(...)` for both axes.
-   If you see `TMC2209 FAULT`, motion is refused on purpose — see "Why TMC must pass".
+1. Power the board (24 V) and USB. Set each driver's motor current with its **VREF potentiometer**
+   (TMC2209: I_rms ≈ VREF × 0.71 A/V; start around 0.8–1.0 V and raise if the motor skips).
 2. No WiFi saved → it starts an access point **FootScanner-XXXX**, password **scansetup**.
    Join it, open http://192.168.4.1, enter your WiFi under "WiFi". It reboots and joins.
 3. Then use http://footscanner.local/ (or the IP printed on serial).
@@ -30,8 +30,7 @@ Complete rewrite for the current board. **Endstops are not used.**
    `az.ratio 50` (base: 16T:16T belt into the 100 mm cycloidal, 50:1),
    `pol.ratio 30` (arm: 16T:16T belt into the 80 mm cycloidal, 30:1),
    limits −185..185 on both joints (full circle),
-   speed `SET speed 30` (deg/s), `SET accel 60`, motor current `SET current 600` (mA —
-   raise toward the motor's rating if it skips; the 37 mm NEMA 17 is usually ~1 A max).
+   microsteps `az.microsteps 8`, `pol.microsteps 32` (from the MS pins, see below), speed `SET speed 30` (deg/s), `SET accel 60`.
 
 ## Axes
 | Motor | Driver | UART addr | Axis | Pins (EN/STEP/DIR) |
@@ -40,21 +39,25 @@ Complete rewrite for the current board. **Endstops are not used.**
 | 2 | U2 TMC_2 | 1 | polar = arm joint (80 mm cycloidal 30:1) | D3 / D9 / D8 |
 
 Angles are **axis degrees** (after the gearbox). The firmware converts with
-`steps/deg = 200 × microsteps × ratio / 360` (16 µsteps: base 50:1 → 444.4 steps/deg,
-arm 30:1 → 266.7 steps/deg). At 30°/s the base motor turns 250 rpm (13.3 kHz step rate).
+`steps/deg = 200 × microsteps × ratio / 360` (base 1/8, 50:1 → 222.2 steps/deg;
+arm 1/32, 30:1 → 533.3 steps/deg). At 30°/s that is 6.7 kHz and 16 kHz step rates.
 Step pulses come from the C3's RMT hardware (FastAccelStepper), so WiFi traffic can't cause missed steps.
 Moves are coordinated: both axes start and finish together.
 
-## Why TMC must pass
-On this board MS1/MS2 also set the UART address, so each driver powers up in a *different*
-microstep mode (address 0 → 1/8, address 1 → 1/32). The firmware programs 16 µsteps over UART and
-reads it back. If that fails, one axis would move 2–4× the wrong distance, so `MOVE` answers
-`ERR TMC`. Fix the UART (check R1 = 1 kΩ, 24 V present, drivers seated) and send `TMC INIT`.
-`SET tmc_override 1` bypasses this for bench testing only.
+## Drivers: standalone step/dir (no UART)
+On board v1.0 the MS1/MS2 pins (which were meant as UART address pins) set each driver's microstep mode:
+| Driver | MS1 | MS2 | Microsteps | Setting |
+|---|---|---|---|---|
+| U3, motor 1, azimuth | GND | GND | 1/8 | `az.microsteps 8` |
+| U2, motor 2, polar | 3V3 | GND | 1/32 | `pol.microsteps 32` |
+
+If a jumper or driver changes, set the matching value (`SET az.microsteps 16` …) or the angles are wrong by
+that factor. Quick check: from zero, `JOG AZ 90` must turn the base exactly a quarter turn.
+Current comes from the VREF pot, mode is stealthChop. `TMC` just reports this configuration.
 
 ## LEDs (PCF8574 P6 red, P7 green)
 green solid = ready · green fast blink = moving · green slow blink = position restored after reboot ·
-red slow blink = no reference (send ZERO) · red solid = driver fault · red/green alternating = WiFi setup AP.
+red slow blink = no reference (send ZERO) · red/green alternating = WiFi setup AP.
 
 ## Protocol
 See `PROTOCOL.md` in the project root. Quick test from a PC: `telnet footscanner.local 23`, then `HELP`.
