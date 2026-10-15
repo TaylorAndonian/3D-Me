@@ -62,11 +62,19 @@ async function show(id, quiet){
   const prog = job.status === 'running' ? ` — ${job.stage} ${(job.progress*100).toFixed(0)}%` : '';
   document.getElementById('detail').innerHTML =
     `<b>${s.name}</b> · ${s.state}${prog}` +
-    (s.state === 'done' ? ` · <a href="/sessions/${id}/model.glb${q}">model.glb</a> · <a href="/sessions/${id}/points.ply${q}">points.ply</a>` : '');
+    (s.state === 'done' ? ` · <a href="/sessions/${id}/model.glb${q}">model.glb</a> · <a href="/sessions/${id}/points.ply${q}">points.ply</a>` : '') +
+    ((s.state === 'failed' || s.state === 'done') && job.status !== 'running'
+      ? ` · <button onclick="reprocess('${id}')">Process again</button>` : '') +
+    (job.status === 'failed' && job.error ? `<div class="muted">${job.error}</div>` : '');
   const mv = document.getElementById('mv');
   if (s.state === 'done') { const src = `/sessions/${id}/model.glb${q}`; if (mv.src !== location.origin + src) mv.src = src; mv.hidden = false; }
   else mv.hidden = true;
   document.getElementById('json').textContent = JSON.stringify({photo_counts:s.photo_counts, leg:s.leg, job:s.job}, null, 2);
+}
+async function reprocess(id){
+  const r = await fetch(`/sessions/${id}/reconstruct` + q, {method:'POST', headers:{'content-type':'application/json'}, body:'{}'});
+  if (!r.ok) alert('Could not start: ' + r.status);
+  refresh();
 }
 refresh(); setInterval(refresh, 3000);
 </script>

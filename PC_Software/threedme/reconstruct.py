@@ -99,7 +99,11 @@ def _extract(db: Path, image_dir: Path, names: list[str], cfg: Config):
 def _match_options(cfg: Config):
     m = pycolmap.FeatureMatchingOptions()
     m.use_gpu = cfg.reconstruction.use_gpu
-    m.guided_matching = True
+    # Guided matching needs ~2 GB of RAM per CPU thread on 12 MP phone photos, which
+    # crashed the server on a real scan (out of memory). The arm poses already
+    # restrict matching to nearby views, so plain matching + geometric verification
+    # is enough and ~5x faster.
+    m.guided_matching = False
     return m
 
 

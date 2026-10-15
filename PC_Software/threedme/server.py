@@ -113,6 +113,18 @@ def create_app(cfg: Config) -> FastAPI:
     store = Store(Path(cfg.data_dir) / "sessions")
     worker = ThreadPoolExecutor(max_workers=1)        # one reconstruction at a time
 
+    # A job that was running when the server stopped can never finish: mark it failed
+    # so the dashboard offers "Process again" instead of showing it as stuck.
+    for item in store.list():
+        try:
+            s = store.load(item["id"])
+            if (s.get("job") or {}).get("status") in ("queued", "running"):
+                store.update(item["id"], state="failed",
+                             job={**s["job"], "status": "failed",
+                                  "error": "server stopped while processing; press Process again"})
+        except Exception:
+            log.exception("could not check session %s", item.get("id"))
+
     def photo_pose(p: dict):
         """Pose of a stored photo: exact joint angles when present (new sessions)."""
         if "j1_deg" in p:
