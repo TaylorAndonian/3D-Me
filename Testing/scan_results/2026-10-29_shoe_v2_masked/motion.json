@@ -1,0 +1,860 @@
+{
+ "note": "per photo, capture order: mm between where the photos say the camera was (relative to the foot) and where the arm says it was",
+ "photos": [
+  {
+   "name": "s_000.jpg",
+   "pose_shift_mm": 12.0,
+   "foot_motion_mm": 11.4
+  },
+  {
+   "name": "s_001.jpg",
+   "pose_shift_mm": 32.4,
+   "foot_motion_mm": 31.9
+  },
+  {
+   "name": "s_002.jpg",
+   "pose_shift_mm": 33.0,
+   "foot_motion_mm": 32.5
+  },
+  {
+   "name": "s_003.jpg",
+   "pose_shift_mm": 12.0,
+   "foot_motion_mm": 11.4
+  },
+  {
+   "name": "s_004.jpg",
+   "pose_shift_mm": 20.5,
+   "foot_motion_mm": 20.1
+  },
+  {
+   "name": "s_005.jpg",
+   "pose_shift_mm": 20.2,
+   "foot_motion_mm": 19.7
+  },
+  {
+   "name": "s_006.jpg",
+   "pose_shift_mm": 13.5,
+   "foot_motion_mm": 13.2
+  },
+  {
+   "name": "s_007.jpg",
+   "pose_shift_mm": 6.5,
+   "foot_motion_mm": 6.3
+  },
+  {
+   "name": "s_010.jpg",
+   "pose_shift_mm": 24.5,
+   "foot_motion_mm": 24.0
+  },
+  {
+   "name": "s_011.jpg",
+   "pose_shift_mm": 16.4,
+   "foot_motion_mm": 16.0
+  },
+  {
+   "name": "s_012.jpg",
+   "pose_shift_mm": 17.5,
+   "foot_motion_mm": 17.0
+  },
+  {
+   "name": "s_015.jpg",
+   "pose_shift_mm": 11.8,
+   "foot_motion_mm": 12.2
+  },
+  {
+   "name": "s_016.jpg",
+   "pose_shift_mm": 13.9,
+   "foot_motion_mm": 14.2
+  },
+  {
+   "name": "s_017.jpg",
+   "pose_shift_mm": 7.4,
+   "foot_motion_mm": 7.8
+  },
+  {
+   "name": "s_018.jpg",
+   "pose_shift_mm": 11.8,
+   "foot_motion_mm": 11.9
+  },
+  {
+   "name": "s_019.jpg",
+   "pose_shift_mm": 15.7,
+   "foot_motion_mm": 15.5
+  },
+  {
+   "name": "s_020.jpg",
+   "pose_shift_mm": 11.0,
+   "foot_motion_mm": 10.5
+  },
+  {
+   "name": "s_021.jpg",
+   "pose_shift_mm": 9.8,
+   "foot_motion_mm": 9.4
+  },
+  {
+   "name": "s_022.jpg",
+   "pose_shift_mm": 9.6,
+   "foot_motion_mm": 9.3
+  },
+  {
+   "name": "s_023.jpg",
+   "pose_shift_mm": 10.5,
+   "foot_motion_mm": 10.6
+  },
+  {
+   "name": "s_024.jpg",
+   "pose_shift_mm": 9.9,
+   "foot_motion_mm": 10.5
+  },
+  {
+   "name": "s_025.jpg",
+   "pose_shift_mm": 10.4,
+   "foot_motion_mm": 11.0
+  },
+  {
+   "name": "s_026.jpg",
+   "pose_shift_mm": 12.8,
+   "foot_motion_mm": 13.2
+  },
+  {
+   "name": "s_027.jpg",
+   "pose_shift_mm": 13.4,
+   "foot_motion_mm": 13.8
+  },
+  {
+   "name": "s_028.jpg",
+   "pose_shift_mm": 9.7,
+   "foot_motion_mm": 10.2
+  },
+  {
+   "name": "s_029.jpg",
+   "pose_shift_mm": 10.4,
+   "foot_motion_mm": 10.9
+  },
+  {
+   "name": "s_030.jpg",
+   "pose_shift_mm": 14.0,
+   "foot_motion_mm": 14.3
+  },
+  {
+   "name": "s_032.jpg",
+   "pose_shift_mm": 15.7,
+   "foot_motion_mm": 15.6
+  },
+  {
+   "name": "s_034.jpg",
+   "pose_shift_mm": 8.9,
+   "foot_motion_mm": 8.8
+  },
+  {
+   "name": "s_035.jpg",
+   "pose_shift_mm": 6.0,
+   "foot_motion_mm": 5.9
+  },
+  {
+   "name": "s_036.jpg",
+   "pose_shift_mm": 1.6,
+   "foot_motion_mm": 2.2
+  },
+  {
+   "name": "s_037.jpg",
+   "pose_shift_mm": 7.9,
+   "foot_motion_mm": 8.0
+  },
+  {
+   "name": "s_038.jpg",
+   "pose_shift_mm": 6.5,
+   "foot_motion_mm": 5.8
+  },
+  {
+   "name": "s_039.jpg",
+   "pose_shift_mm": 11.2,
+   "foot_motion_mm": 11.2
+  },
+  {
+   "name": "s_040.jpg",
+   "pose_shift_mm": 13.9,
+   "foot_motion_mm": 13.6
+  },
+  {
+   "name": "s_042.jpg",
+   "pose_shift_mm": 9.6,
+   "foot_motion_mm": 10.3
+  },
+  {
+   "name": "s_043.jpg",
+   "pose_shift_mm": 9.9,
+   "foot_motion_mm": 10.6
+  },
+  {
+   "name": "s_044.jpg",
+   "pose_shift_mm": 7.1,
+   "foot_motion_mm": 7.6
+  },
+  {
+   "name": "s_045.jpg",
+   "pose_shift_mm": 7.4,
+   "foot_motion_mm": 8.0
+  },
+  {
+   "name": "s_046.jpg",
+   "pose_shift_mm": 8.2,
+   "foot_motion_mm": 8.6
+  },
+  {
+   "name": "s_047.jpg",
+   "pose_shift_mm": 10.1,
+   "foot_motion_mm": 10.5
+  },
+  {
+   "name": "s_051.jpg",
+   "pose_shift_mm": 11.6,
+   "foot_motion_mm": 11.8
+  },
+  {
+   "name": "s_052.jpg",
+   "pose_shift_mm": 7.2,
+   "foot_motion_mm": 7.5
+  },
+  {
+   "name": "s_053.jpg",
+   "pose_shift_mm": 4.7,
+   "foot_motion_mm": 4.7
+  },
+  {
+   "name": "s_054.jpg",
+   "pose_shift_mm": 5.4,
+   "foot_motion_mm": 5.6
+  },
+  {
+   "name": "s_055.jpg",
+   "pose_shift_mm": 4.8,
+   "foot_motion_mm": 5.0
+  },
+  {
+   "name": "s_056.jpg",
+   "pose_shift_mm": 4.9,
+   "foot_motion_mm": 5.5
+  },
+  {
+   "name": "s_057.jpg",
+   "pose_shift_mm": 6.8,
+   "foot_motion_mm": 7.5
+  },
+  {
+   "name": "s_061.jpg",
+   "pose_shift_mm": 5.0,
+   "foot_motion_mm": 5.5
+  },
+  {
+   "name": "s_062.jpg",
+   "pose_shift_mm": 2.3,
+   "foot_motion_mm": 2.7
+  },
+  {
+   "name": "s_063.jpg",
+   "pose_shift_mm": 3.6,
+   "foot_motion_mm": 4.2
+  },
+  {
+   "name": "s_064.jpg",
+   "pose_shift_mm": 5.4,
+   "foot_motion_mm": 6.0
+  },
+  {
+   "name": "s_065.jpg",
+   "pose_shift_mm": 4.9,
+   "foot_motion_mm": 5.5
+  },
+  {
+   "name": "s_066.jpg",
+   "pose_shift_mm": 2.7,
+   "foot_motion_mm": 3.0
+  },
+  {
+   "name": "s_067.jpg",
+   "pose_shift_mm": 5.1,
+   "foot_motion_mm": 5.8
+  },
+  {
+   "name": "s_069.jpg",
+   "pose_shift_mm": 10.7,
+   "foot_motion_mm": 9.9
+  },
+  {
+   "name": "s_070.jpg",
+   "pose_shift_mm": 11.0,
+   "foot_motion_mm": 9.9
+  },
+  {
+   "name": "s_071.jpg",
+   "pose_shift_mm": 5.7,
+   "foot_motion_mm": 4.6
+  },
+  {
+   "name": "s_072.jpg",
+   "pose_shift_mm": 3.3,
+   "foot_motion_mm": 3.5
+  },
+  {
+   "name": "s_073.jpg",
+   "pose_shift_mm": 2.0,
+   "foot_motion_mm": 2.6
+  },
+  {
+   "name": "s_074.jpg",
+   "pose_shift_mm": 4.3,
+   "foot_motion_mm": 5.0
+  },
+  {
+   "name": "s_075.jpg",
+   "pose_shift_mm": 4.4,
+   "foot_motion_mm": 5.1
+  },
+  {
+   "name": "s_076.jpg",
+   "pose_shift_mm": 5.3,
+   "foot_motion_mm": 5.8
+  },
+  {
+   "name": "s_078.jpg",
+   "pose_shift_mm": 7.4,
+   "foot_motion_mm": 6.7
+  },
+  {
+   "name": "s_079.jpg",
+   "pose_shift_mm": 10.9,
+   "foot_motion_mm": 10.2
+  },
+  {
+   "name": "s_080.jpg",
+   "pose_shift_mm": 14.7,
+   "foot_motion_mm": 14.0
+  },
+  {
+   "name": "s_081.jpg",
+   "pose_shift_mm": 6.4,
+   "foot_motion_mm": 7.0
+  },
+  {
+   "name": "s_082.jpg",
+   "pose_shift_mm": 3.3,
+   "foot_motion_mm": 3.9
+  },
+  {
+   "name": "s_083.jpg",
+   "pose_shift_mm": 2.6,
+   "foot_motion_mm": 2.5
+  },
+  {
+   "name": "s_084.jpg",
+   "pose_shift_mm": 2.5,
+   "foot_motion_mm": 2.2
+  },
+  {
+   "name": "s_085.jpg",
+   "pose_shift_mm": 4.4,
+   "foot_motion_mm": 4.5
+  },
+  {
+   "name": "s_086.jpg",
+   "pose_shift_mm": 2.3,
+   "foot_motion_mm": 2.4
+  },
+  {
+   "name": "s_087.jpg",
+   "pose_shift_mm": 2.0,
+   "foot_motion_mm": 2.3
+  },
+  {
+   "name": "s_088.jpg",
+   "pose_shift_mm": 7.7,
+   "foot_motion_mm": 7.9
+  },
+  {
+   "name": "s_091.jpg",
+   "pose_shift_mm": 13.7,
+   "foot_motion_mm": 14.5
+  },
+  {
+   "name": "s_092.jpg",
+   "pose_shift_mm": 12.8,
+   "foot_motion_mm": 13.6
+  },
+  {
+   "name": "s_093.jpg",
+   "pose_shift_mm": 13.1,
+   "foot_motion_mm": 13.8
+  },
+  {
+   "name": "s_094.jpg",
+   "pose_shift_mm": 14.4,
+   "foot_motion_mm": 15.1
+  },
+  {
+   "name": "s_095.jpg",
+   "pose_shift_mm": 16.4,
+   "foot_motion_mm": 16.9
+  },
+  {
+   "name": "s_096.jpg",
+   "pose_shift_mm": 18.6,
+   "foot_motion_mm": 18.9
+  },
+  {
+   "name": "s_097.jpg",
+   "pose_shift_mm": 17.9,
+   "foot_motion_mm": 18.3
+  },
+  {
+   "name": "s_098.jpg",
+   "pose_shift_mm": 11.9,
+   "foot_motion_mm": 12.8
+  },
+  {
+   "name": "s_099.jpg",
+   "pose_shift_mm": 15.7,
+   "foot_motion_mm": 16.5
+  },
+  {
+   "name": "s_100.jpg",
+   "pose_shift_mm": 14.2,
+   "foot_motion_mm": 14.9
+  },
+  {
+   "name": "s_101.jpg",
+   "pose_shift_mm": 7.8,
+   "foot_motion_mm": 8.3
+  },
+  {
+   "name": "s_102.jpg",
+   "pose_shift_mm": 6.8,
+   "foot_motion_mm": 7.1
+  },
+  {
+   "name": "s_103.jpg",
+   "pose_shift_mm": 5.7,
+   "foot_motion_mm": 5.8
+  },
+  {
+   "name": "s_104.jpg",
+   "pose_shift_mm": 10.5,
+   "foot_motion_mm": 10.6
+  },
+  {
+   "name": "s_105.jpg",
+   "pose_shift_mm": 10.3,
+   "foot_motion_mm": 10.4
+  },
+  {
+   "name": "s_106.jpg",
+   "pose_shift_mm": 10.7,
+   "foot_motion_mm": 10.8
+  },
+  {
+   "name": "s_107.jpg",
+   "pose_shift_mm": 7.9,
+   "foot_motion_mm": 8.3
+  },
+  {
+   "name": "s_108.jpg",
+   "pose_shift_mm": 8.0,
+   "foot_motion_mm": 8.4
+  },
+  {
+   "name": "s_109.jpg",
+   "pose_shift_mm": 9.2,
+   "foot_motion_mm": 10.0
+  },
+  {
+   "name": "s_110.jpg",
+   "pose_shift_mm": 11.0,
+   "foot_motion_mm": 11.9
+  },
+  {
+   "name": "s_111.jpg",
+   "pose_shift_mm": 6.2,
+   "foot_motion_mm": 5.6
+  },
+  {
+   "name": "s_112.jpg",
+   "pose_shift_mm": 3.4,
+   "foot_motion_mm": 3.1
+  },
+  {
+   "name": "s_113.jpg",
+   "pose_shift_mm": 4.8,
+   "foot_motion_mm": 5.3
+  },
+  {
+   "name": "s_114.jpg",
+   "pose_shift_mm": 12.4,
+   "foot_motion_mm": 12.9
+  },
+  {
+   "name": "s_115.jpg",
+   "pose_shift_mm": 15.8,
+   "foot_motion_mm": 16.2
+  },
+  {
+   "name": "s_116.jpg",
+   "pose_shift_mm": 15.3,
+   "foot_motion_mm": 15.9
+  },
+  {
+   "name": "s_117.jpg",
+   "pose_shift_mm": 3.3,
+   "foot_motion_mm": 2.2
+  },
+  {
+   "name": "s_118.jpg",
+   "pose_shift_mm": 8.2,
+   "foot_motion_mm": 7.5
+  },
+  {
+   "name": "s_119.jpg",
+   "pose_shift_mm": 11.4,
+   "foot_motion_mm": 12.1
+  },
+  {
+   "name": "s_120.jpg",
+   "pose_shift_mm": 6.8,
+   "foot_motion_mm": 7.2
+  },
+  {
+   "name": "s_121.jpg",
+   "pose_shift_mm": 4.0,
+   "foot_motion_mm": 4.1
+  },
+  {
+   "name": "s_122.jpg",
+   "pose_shift_mm": 3.7,
+   "foot_motion_mm": 3.4
+  },
+  {
+   "name": "s_123.jpg",
+   "pose_shift_mm": 4.3,
+   "foot_motion_mm": 3.9
+  },
+  {
+   "name": "s_124.jpg",
+   "pose_shift_mm": 5.1,
+   "foot_motion_mm": 4.8
+  },
+  {
+   "name": "s_125.jpg",
+   "pose_shift_mm": 8.6,
+   "foot_motion_mm": 8.5
+  },
+  {
+   "name": "s_126.jpg",
+   "pose_shift_mm": 8.4,
+   "foot_motion_mm": 8.4
+  },
+  {
+   "name": "s_127.jpg",
+   "pose_shift_mm": 10.1,
+   "foot_motion_mm": 10.4
+  },
+  {
+   "name": "s_128.jpg",
+   "pose_shift_mm": 10.7,
+   "foot_motion_mm": 11.2
+  },
+  {
+   "name": "s_129.jpg",
+   "pose_shift_mm": 14.5,
+   "foot_motion_mm": 15.3
+  },
+  {
+   "name": "s_130.jpg",
+   "pose_shift_mm": 15.5,
+   "foot_motion_mm": 16.4
+  },
+  {
+   "name": "s_131.jpg",
+   "pose_shift_mm": 17.7,
+   "foot_motion_mm": 18.2
+  },
+  {
+   "name": "s_132.jpg",
+   "pose_shift_mm": 21.8,
+   "foot_motion_mm": 22.1
+  },
+  {
+   "name": "s_133.jpg",
+   "pose_shift_mm": 25.7,
+   "foot_motion_mm": 25.9
+  },
+  {
+   "name": "s_134.jpg",
+   "pose_shift_mm": 22.2,
+   "foot_motion_mm": 22.3
+  },
+  {
+   "name": "s_135.jpg",
+   "pose_shift_mm": 20.7,
+   "foot_motion_mm": 20.7
+  },
+  {
+   "name": "s_136.jpg",
+   "pose_shift_mm": 23.8,
+   "foot_motion_mm": 23.7
+  },
+  {
+   "name": "s_137.jpg",
+   "pose_shift_mm": 24.4,
+   "foot_motion_mm": 24.2
+  },
+  {
+   "name": "s_138.jpg",
+   "pose_shift_mm": 22.0,
+   "foot_motion_mm": 21.7
+  },
+  {
+   "name": "s_139.jpg",
+   "pose_shift_mm": 17.5,
+   "foot_motion_mm": 16.9
+  },
+  {
+   "name": "s_140.jpg",
+   "pose_shift_mm": 13.2,
+   "foot_motion_mm": 12.5
+  },
+  {
+   "name": "s_145.jpg",
+   "pose_shift_mm": 7.3,
+   "foot_motion_mm": 7.0
+  },
+  {
+   "name": "s_146.jpg",
+   "pose_shift_mm": 15.5,
+   "foot_motion_mm": 15.2
+  },
+  {
+   "name": "s_147.jpg",
+   "pose_shift_mm": 13.1,
+   "foot_motion_mm": 12.9
+  },
+  {
+   "name": "s_148.jpg",
+   "pose_shift_mm": 13.4,
+   "foot_motion_mm": 13.4
+  },
+  {
+   "name": "s_149.jpg",
+   "pose_shift_mm": 10.4,
+   "foot_motion_mm": 10.5
+  },
+  {
+   "name": "s_150.jpg",
+   "pose_shift_mm": 9.1,
+   "foot_motion_mm": 9.2
+  },
+  {
+   "name": "s_151.jpg",
+   "pose_shift_mm": 8.2,
+   "foot_motion_mm": 8.4
+  },
+  {
+   "name": "s_152.jpg",
+   "pose_shift_mm": 9.8,
+   "foot_motion_mm": 10.1
+  },
+  {
+   "name": "s_153.jpg",
+   "pose_shift_mm": 7.4,
+   "foot_motion_mm": 7.8
+  },
+  {
+   "name": "s_154.jpg",
+   "pose_shift_mm": 8.1,
+   "foot_motion_mm": 8.6
+  },
+  {
+   "name": "s_155.jpg",
+   "pose_shift_mm": 6.2,
+   "foot_motion_mm": 6.8
+  },
+  {
+   "name": "s_156.jpg",
+   "pose_shift_mm": 6.1,
+   "foot_motion_mm": 6.5
+  },
+  {
+   "name": "s_157.jpg",
+   "pose_shift_mm": 12.5,
+   "foot_motion_mm": 11.9
+  },
+  {
+   "name": "s_158.jpg",
+   "pose_shift_mm": 12.2,
+   "foot_motion_mm": 11.5
+  },
+  {
+   "name": "s_159.jpg",
+   "pose_shift_mm": 12.0,
+   "foot_motion_mm": 11.3
+  },
+  {
+   "name": "s_160.jpg",
+   "pose_shift_mm": 12.5,
+   "foot_motion_mm": 11.8
+  },
+  {
+   "name": "s_161.jpg",
+   "pose_shift_mm": 12.6,
+   "foot_motion_mm": 11.9
+  },
+  {
+   "name": "s_162.jpg",
+   "pose_shift_mm": 13.0,
+   "foot_motion_mm": 12.3
+  },
+  {
+   "name": "s_163.jpg",
+   "pose_shift_mm": 11.7,
+   "foot_motion_mm": 11.2
+  },
+  {
+   "name": "s_164.jpg",
+   "pose_shift_mm": 10.4,
+   "foot_motion_mm": 10.1
+  },
+  {
+   "name": "s_165.jpg",
+   "pose_shift_mm": 26.1,
+   "foot_motion_mm": 25.9
+  },
+  {
+   "name": "s_168.jpg",
+   "pose_shift_mm": 26.2,
+   "foot_motion_mm": 26.2
+  },
+  {
+   "name": "s_169.jpg",
+   "pose_shift_mm": 18.5,
+   "foot_motion_mm": 18.5
+  },
+  {
+   "name": "s_170.jpg",
+   "pose_shift_mm": 12.2,
+   "foot_motion_mm": 12.1
+  },
+  {
+   "name": "s_171.jpg",
+   "pose_shift_mm": 13.6,
+   "foot_motion_mm": 13.6
+  },
+  {
+   "name": "s_172.jpg",
+   "pose_shift_mm": 17.7,
+   "foot_motion_mm": 17.7
+  },
+  {
+   "name": "s_173.jpg",
+   "pose_shift_mm": 21.5,
+   "foot_motion_mm": 21.3
+  },
+  {
+   "name": "s_174.jpg",
+   "pose_shift_mm": 23.8,
+   "foot_motion_mm": 23.7
+  },
+  {
+   "name": "s_175.jpg",
+   "pose_shift_mm": 14.5,
+   "foot_motion_mm": 14.3
+  },
+  {
+   "name": "s_176.jpg",
+   "pose_shift_mm": 22.2,
+   "foot_motion_mm": 21.8
+  },
+  {
+   "name": "s_177.jpg",
+   "pose_shift_mm": 17.9,
+   "foot_motion_mm": 17.3
+  },
+  {
+   "name": "s_178.jpg",
+   "pose_shift_mm": 21.3,
+   "foot_motion_mm": 20.6
+  },
+  {
+   "name": "s_179.jpg",
+   "pose_shift_mm": 21.5,
+   "foot_motion_mm": 21.0
+  },
+  {
+   "name": "s_180.jpg",
+   "pose_shift_mm": 17.9,
+   "foot_motion_mm": 17.5
+  },
+  {
+   "name": "s_181.jpg",
+   "pose_shift_mm": 13.9,
+   "foot_motion_mm": 13.5
+  },
+  {
+   "name": "s_182.jpg",
+   "pose_shift_mm": 4.4,
+   "foot_motion_mm": 4.5
+  },
+  {
+   "name": "s_185.jpg",
+   "pose_shift_mm": 6.9,
+   "foot_motion_mm": 6.2
+  },
+  {
+   "name": "s_186.jpg",
+   "pose_shift_mm": 3.6,
+   "foot_motion_mm": 3.5
+  },
+  {
+   "name": "s_188.jpg",
+   "pose_shift_mm": 17.1,
+   "foot_motion_mm": 16.8
+  },
+  {
+   "name": "s_189.jpg",
+   "pose_shift_mm": 23.7,
+   "foot_motion_mm": 23.3
+  },
+  {
+   "name": "s_190.jpg",
+   "pose_shift_mm": 26.0,
+   "foot_motion_mm": 25.3
+  },
+  {
+   "name": "s_191.jpg",
+   "pose_shift_mm": 28.9,
+   "foot_motion_mm": 28.2
+  },
+  {
+   "name": "s_192.jpg",
+   "pose_shift_mm": 22.2,
+   "foot_motion_mm": 21.7
+  },
+  {
+   "name": "s_193.jpg",
+   "pose_shift_mm": 3.3,
+   "foot_motion_mm": 3.0
+  },
+  {
+   "name": "s_194.jpg",
+   "pose_shift_mm": 6.3,
+   "foot_motion_mm": 5.7
+  },
+  {
+   "name": "s_195.jpg",
+   "pose_shift_mm": 8.5,
+   "foot_motion_mm": 8.3
+  },
+  {
+   "name": "s_196.jpg",
+   "pose_shift_mm": 13.2,
+   "foot_motion_mm": 12.7
+  }
+ ]
+}

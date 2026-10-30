@@ -1,0 +1,67 @@
+{
+  "mode": "guided",
+  "workspace": "/home/claude/scan/out_v2b",
+  "num_images": 197,
+  "num_registered": 171,
+  "num_points": 17784,
+  "mean_reproj_error_px": 1.216,
+  "mean_track_length": 6.15,
+  "masked": true,
+  "sfm_models": [
+    107,
+    49,
+    34
+  ],
+  "from_prior_only": 27,
+  "dropped_images": [
+    "s_008.jpg",
+    "s_009.jpg",
+    "s_013.jpg",
+    "s_014.jpg",
+    "s_031.jpg",
+    "s_033.jpg",
+    "s_041.jpg",
+    "s_048.jpg",
+    "s_049.jpg",
+    "s_050.jpg",
+    "s_058.jpg",
+    "s_059.jpg",
+    "s_060.jpg",
+    "s_068.jpg",
+    "s_077.jpg",
+    "s_089.jpg",
+    "s_090.jpg",
+    "s_141.jpg",
+    "s_142.jpg",
+    "s_143.jpg",
+    "s_144.jpg",
+    "s_166.jpg",
+    "s_167.jpg",
+    "s_183.jpg",
+    "s_184.jpg",
+    "s_187.jpg"
+  ],
+  "pose_shift_mm": {
+    "mean": 11.6,
+    "max": 33.0
+  },
+  "foot_motion_mm": {
+    "mean": 11.6,
+    "p90": 21.3,
+    "max": 32.5
+  },
+  "scale_correction": 1.0033,
+  "suggested_camera_roll_deg": 176.5,
+  "mount_tilt_deg": 10.2,
+  "sparse_ply": "/home/claude/scan/out_v2b/sparse_points.ply",
+  "model_glb": "/home/claude/scan/out_v2b/model_points.glb",
+  "dense_mesh": null,
+  "warnings": [
+    "The photos fit the arm better with the base reversed. Used that for this scan; flip az.invert on the arm (SET <key> 0/1) so the directions match.",
+    "Phone is tilted 10 deg away from the scan centre.",
+    "27 photos could not be placed from the photos alone; started them at the arm position and let bundle adjustment move them.",
+    "Left out 26 photos that did not fit the rest (foot moved or changed shape while they were taken).",
+    "The foot moved up to 33 mm during the scan (typical 11 mm). The model follows the foot, not the arm, so this is handled; resting the calf on a support and a faster scan will still sharpen the result."
+  ],
+  "seconds": 426.0
+}

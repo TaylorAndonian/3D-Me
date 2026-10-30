@@ -55,20 +55,41 @@ def _ray_leg(o, d):
     return np.where(ok, t, np.inf)
 
 
-def render(pose, w=800, h=600, f=720.0) -> np.ndarray:
+def render(pose, w=800, h=600, f=720.0, motion=None, clutter=False, return_mask=False):
+    """Render one photo.
+
+    motion  — (R, t): the foot+leg moved rigidly, world = R @ body + t (simulates a foot
+              that is not held still). Texture moves with the foot.
+    clutter — textured "room" (sphere, radius 1.2 m) fixed in the world, like a real
+              cluttered background that stays put while the foot moves.
+    """
     u, v = np.meshgrid(np.arange(w) + 0.5, np.arange(h) + 0.5)
     rays_cam = np.stack([(u - w / 2) / f, (v - h / 2) / f, np.ones_like(u)], -1).reshape(-1, 3)
     d = rays_cam @ pose.R_world_from_cam.T
     d /= np.linalg.norm(d, axis=1, keepdims=True)
     o = pose.center
-    t = np.minimum(_ray_ellipsoid(o, d), _ray_leg(o, d))
+    if motion is not None:
+        Rm, tm = motion
+        ob, db = Rm.T @ (o - tm), d @ Rm            # ray in the foot's own frame
+    else:
+        ob, db = o, d
+    t = np.minimum(_ray_ellipsoid(ob, db), _ray_leg(ob, db))
     hit = np.isfinite(t)
     img = np.empty((d.shape[0], 3))
     img[:] = (70, 70, 75)                                     # plain backdrop
-    p = o + d[hit] * t[hit, None]
-    shade = 0.55 + 0.45 * np.clip(-(d[hit] @ np.array([0.3, 0.2, -0.9])), 0, 1)
+    if clutter:
+        # ray / sphere |o + s d| = 1.2 (camera is inside): far root
+        b = d @ o
+        sroom = -b + np.sqrt(np.maximum(b * b - (o @ o - 1.2 ** 2), 0))
+        q = o + d * sroom[:, None]
+        img[:] = texture(q * 1.5)
+    p = ob + db[hit] * t[hit, None]
+    shade = 0.55 + 0.45 * np.clip(-(db[hit] @ np.array([0.3, 0.2, -0.9])), 0, 1)
     img[hit] = texture(p) * shade[:, None]
-    return img.reshape(h, w, 3).astype(np.uint8)
+    out = img.reshape(h, w, 3).astype(np.uint8)
+    if return_mask:
+        return out, hit.reshape(h, w)
+    return out
 
 
 def surface_distance(points: np.ndarray) -> np.ndarray:
@@ -91,3 +112,36 @@ def write_scan(poses, out_dir: Path, w=800, h=600, f=720.0, prefix="wp"):
                     [cv2.IMWRITE_JPEG_QUALITY, 93])
         names.append(name)
     return names
+
+
+def truth_points(n=60000) -> np.ndarray:
+    """Dense samples of the true foot + leg surface (world, metres)."""
+    rng = np.random.default_rng(1)
+    u = rng.normal(size=(n, 3)); u /= np.linalg.norm(u, axis=1, keepdims=True)
+    foot = FOOT_C + u * FOOT_R
+    th = rng.uniform(0, 2 * math.pi, n); z = rng.uniform(0, LEG_TOP - ANKLE[2], n)
+    leg = ANKLE + np.column_stack([LEG_R * np.cos(th), LEG_R * np.sin(th), z])
+    leg = leg[surface_distance(leg) < 1e-6]
+    # keep only surface that is not inside the other shape
+    q = (leg - FOOT_C) / FOOT_R
+    leg = leg[np.linalg.norm(q, axis=1) >= 1]
+    rel = foot - ANKLE
+    inside_leg = (np.hypot(rel[:, 0], rel[:, 1]) < LEG_R) & (rel[:, 2] > 0)
+    return np.vstack([foot[~inside_leg], leg])
+
+
+def icp_to_truth(points: np.ndarray, iters: int = 30) -> np.ndarray:
+    """Rigidly move reconstructed points onto the true surface (scale kept)."""
+    from scipy.spatial import cKDTree
+    T = truth_points(); tree = cKDTree(T)
+    P = points.copy()
+    for _ in range(iters):
+        d, idx = tree.query(P)
+        keep = d < np.percentile(d, 80)
+        A, B = P[keep], T[idx[keep]]
+        ma, mb = A.mean(0), B.mean(0)
+        U, _, Vt = np.linalg.svd((B - mb).T @ (A - ma))
+        E = np.eye(3); E[2, 2] = np.sign(np.linalg.det(U @ Vt))
+        R = U @ E @ Vt
+        P = (R @ (P - ma).T).T + mb
+    return P

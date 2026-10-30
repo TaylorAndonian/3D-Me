@@ -112,11 +112,18 @@ class ScanConfig:
 
 @dataclass
 class ReconstructionConfig:
-    # Only match image pairs whose viewing directions differ by less than this.
-    # Uses the known arm poses instead of matching every pair (much faster).
-    pair_max_angle_deg: float = 40.0
-    # How far bundle adjustment may move a camera from its arm pose, mm (1-sigma).
-    pose_prior_sigma_mm: float = 3.0
+    # Cut the foot out of every photo (rembg U^2-Net) so the room is ignored. Needed
+    # because the foot moves during a scan and the room does not.
+    masking: bool = True
+    # Match photos whose viewing directions (from the arm) differ by less than this...
+    pair_max_angle_deg: float = 45.0
+    # ...plus each photo with the next N taken (does not depend on the arm at all).
+    sequential_overlap: int = 4
+    # Arm positions are only a hint: 1-sigma of the position prior in bundle
+    # adjustment, mm (robust loss, so bigger errors are ignored rather than obeyed).
+    pose_prior_sigma_mm: float = 20.0
+    # RANSAC tolerance when fitting photo-solved camera positions to the arm, mm.
+    prior_align_tolerance_mm: float = 25.0
     # Paths to OpenMVS binaries; empty = look on PATH. Dense mesh is skipped if missing.
     openmvs_bin_dir: str = ""
     use_gpu: bool = False

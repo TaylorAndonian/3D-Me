@@ -63,7 +63,7 @@ async function show(id, quiet){
   document.getElementById('detail').innerHTML =
     `<b>${s.name}</b> · ${s.state}${prog}` +
     (s.state === 'done' ? ` · <a href="/sessions/${id}/model.glb${q}">model.glb</a> · <a href="/sessions/${id}/points.ply${q}">points.ply</a>` : '') +
-    ((s.state === 'failed' || s.state === 'done') && job.status !== 'running'
+    ((s.state === 'failed' || s.state === 'done' || s.state === 'scanning') && job.status !== 'running'
       ? ` · <button onclick="reprocess('${id}')">Process again</button>` : '') +
     (job.status === 'failed' && job.error ? `<div class="muted">${job.error}</div>` : '');
   const mv = document.getElementById('mv');

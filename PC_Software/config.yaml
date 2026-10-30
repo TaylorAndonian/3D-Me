@@ -53,8 +53,12 @@ scan:
   discovery_polar_deg: [50, 95]
 
 reconstruction:
-  pair_max_angle_deg: 40   # only match photos taken from within 40 deg of each other
-  pose_prior_sigma_mm: 3.0 # how far bundle adjustment may move a camera from the arm pose
+  # v2: the photos decide the geometry, the arm only gives hints.
+  masking: true            # cut the foot out of every photo so the room is ignored (needs rembg)
+  pair_max_angle_deg: 45   # match photos taken from within 45 deg of each other...
+  sequential_overlap: 4    # ...plus each photo with the next 4 taken
+  pose_prior_sigma_mm: 20  # arm positions are a soft hint (1-sigma, robust): the foot moves
+  prior_align_tolerance_mm: 25
   openmvs_bin_dir: ""      # folder with InterfaceCOLMAP.exe, DensifyPointCloud.exe, ... (textured mesh)
   use_gpu: false
 

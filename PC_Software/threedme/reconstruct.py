@@ -1,19 +1,38 @@
-"""reconstruct.py — pose-seeded photogrammetry on top of COLMAP (via pycolmap).
+"""reconstruct.py — foot photogrammetry on top of COLMAP (via pycolmap) and OpenMVS.
 
-Three modes:
-  * hybrid  — (default when arm poses exist) self-calibrating SfM restricted to
-              neighbouring viewpoints, then aligned and pulled onto the arm poses.
-              Best when the phone's intrinsics are not calibrated.
-  * posed   — the arm told us where every photo was taken. Features are matched only
-              between neighbouring viewpoints, points are triangulated from the known
-              poses, then bundle adjustment refines intrinsics and nudges poses within
-              a few millimetres. The result is in real-world metres from the start.
-  * unposed — classic structure-from-motion for hand-shot test sets. If any arm poses
-              are known it is aligned to them afterwards (gives metric scale).
+Version 2 (Oct 2026). The photos decide the geometry; the arm only gives hints.
 
-Dense reconstruction, meshing and texturing are handed to OpenMVS when its binaries
-are available; otherwise the pipeline still delivers a coloured sparse point cloud
-(PLY + GLB) so the phone always has something to show.
+What changed from v1 and why
+----------------------------
+v1 trusted the arm: it matched features over the whole photo (room included), solved
+the cameras, then pulled them onto the arm positions within 3 mm. A real foot is never
+perfectly still, and the room is rigid with the arm, so SfM followed the room and the
+foot smeared. The fixes copy what the established tools do:
+
+1. **Mask the background** (turntable workflow of Meshroom / 3DF Zephyr / Artec /
+   RealityScan, see masks.py). Features come from the foot only, so every camera is
+   solved *relative to the foot*. Any rigid movement of the foot (it drifting,
+   rotating at the hip) is absorbed: to the software it is the same as the camera
+   being somewhere slightly different.
+
+2. **Photos first, arm as a soft prior** (COLMAP pose_prior_mapper / OpenMVG GPS
+   priors approach). Structure-from-motion runs on the photos alone. The arm
+   positions are then used only to
+     - choose which photos to match (neighbouring viewpoints + the previous few shots),
+     - put pieces of the model that SfM could not connect into one frame,
+     - give metric scale (the arm radius is in millimetres),
+     - a weak position prior in bundle adjustment (default sigma 20 mm, robust Cauchy
+       loss), so a photo whose arm position is wrong, or a foot that moved, cannot
+       drag the model.
+
+3. **Robust to the foot bending** (non-rigid motion at the ankle). Bundle adjustment
+   uses a Cauchy loss on reprojection error, points that do not fit across photos are
+   removed, and photos that still do not fit (foot moved *and* changed shape) are
+   dropped from the model instead of bending it.
+
+4. **Foot-motion report.** After solving, the camera positions found from the photos
+   are compared with the arm positions. The difference over the scan is how much the
+   foot moved (result.json -> foot_motion_mm, and motion.json per photo).
 
 Main entry point: run_pipeline().
 """
@@ -22,11 +41,10 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import shutil
 import subprocess
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -35,6 +53,7 @@ import pycolmap
 
 from .config import Config
 from .kinematics import Pose
+from . import masks as masking
 
 log = logging.getLogger("threedme.reconstruct")
 Progress = Callable[[str, float], None]
@@ -51,8 +70,13 @@ class PipelineResult:
     num_points: int = 0
     mean_reproj_error_px: float = float("nan")
     mean_track_length: float = float("nan")
-    pose_shift_mm: dict = field(default_factory=dict)
-    # How the phone is actually rotated in its mount, measured from the photos.
+    masked: bool = False
+    sfm_models: list = field(default_factory=list)       # sizes of the pieces SfM found
+    from_prior_only: int = 0                               # photos placed by the arm alone
+    dropped_images: list = field(default_factory=list)    # photos that did not fit the foot
+    pose_shift_mm: dict = field(default_factory=dict)     # photo-solved vs arm camera positions
+    foot_motion_mm: dict = field(default_factory=dict)    # same, after removing a global offset
+    scale_correction: float = 1.0                         # from consecutive-photo steps
     suggested_camera_roll_deg: float | None = None
     mount_tilt_deg: float | None = None
     sparse_ply: str | None = None
@@ -78,17 +102,31 @@ def _list_images(image_dir: Path) -> list[str]:
     return sorted(p.name for p in image_dir.iterdir() if p.suffix in IMAGE_EXTS)
 
 
-def _extract(db: Path, image_dir: Path, names: list[str], cfg: Config):
+def _rot(img) -> np.ndarray:
+    cfw = img.cam_from_world() if callable(img.cam_from_world) else img.cam_from_world
+    return cfw.rotation.matrix()
+
+
+def _pose_of(img) -> Pose:
+    """Pose object (same type as the arm's) for a solved COLMAP image."""
+    R_cw = _rot(img)
+    return Pose(0.0, 0.0, np.asarray(img.projection_center(), float), R_cw.T)
+
+
+def _extract(db: Path, image_dir: Path, names: list[str], cfg: Config, mask_dir: Path | None):
     reader = pycolmap.ImageReaderOptions()
     reader.camera_model = cfg.camera.model
     if cfg.camera.params:
         reader.camera_params = cfg.camera.params
+    if mask_dir is not None:
+        reader.mask_path = str(mask_dir)
     ext = pycolmap.FeatureExtractionOptions()
     if cfg.camera.max_image_size:
         ext.max_image_size = cfg.camera.max_image_size
     ext.use_gpu = cfg.reconstruction.use_gpu
-    # Skin is low-contrast: more, smaller features help.
-    ext.sift.max_num_features = 12000
+    # Skin and fabric are low-contrast: lower peak threshold = more features. With the
+    # background masked off, 8000 per photo is plenty and keeps matching fast.
+    ext.sift.max_num_features = 8000
     ext.sift.peak_threshold = 0.004
     pycolmap.extract_features(db, image_dir, image_names=names,
                               camera_mode=pycolmap.CameraMode.SINGLE,
@@ -99,42 +137,49 @@ def _extract(db: Path, image_dir: Path, names: list[str], cfg: Config):
 def _match_options(cfg: Config):
     m = pycolmap.FeatureMatchingOptions()
     m.use_gpu = cfg.reconstruction.use_gpu
-    # Guided matching needs ~2 GB of RAM per CPU thread on 12 MP phone photos, which
-    # crashed the server on a real scan (out of memory). The arm poses already
-    # restrict matching to nearby views, so plain matching + geometric verification
-    # is enough and ~5x faster.
-    m.guided_matching = False
+    m.guided_matching = False          # ~2 GB RAM per thread on 12 MP photos (crashed v1)
     return m
 
 
-def _neighbour_pairs(poses: dict[str, Pose], max_angle_deg: float) -> list[tuple[str, str]]:
-    names = sorted(poses)
-    dirs = np.array([poses[n].view_dir for n in names])
-    cos_lim = math.cos(math.radians(max_angle_deg))
-    pairs = []
+def _pairs(names: list[str], poses: dict[str, Pose], cfg: Config) -> list[tuple[str, str]]:
+    """Which photos to match: viewpoints within pair_max_angle_deg of each other (from
+    the arm), plus each photo with the next few taken (capture order = file order).
+    The sequential pairs do not depend on the arm at all, and photos taken seconds
+    apart see the foot in nearly the same position."""
+    pairs = set()
+    win = max(1, int(cfg.reconstruction.sequential_overlap))
     for i in range(len(names)):
-        for j in range(i + 1, len(names)):
-            if dirs[i] @ dirs[j] >= cos_lim:
-                pairs.append((names[i], names[j]))
-    return pairs
+        for j in range(i + 1, min(len(names), i + 1 + win)):
+            pairs.add((names[i], names[j]))
+    posed = [n for n in names if n in poses]
+    if len(posed) > 2:
+        dirs = np.array([poses[n].view_dir for n in posed])
+        cos_lim = math.cos(math.radians(cfg.reconstruction.pair_max_angle_deg))
+        for i in range(len(posed)):
+            for j in range(i + 1, len(posed)):
+                if dirs[i] @ dirs[j] >= cos_lim:
+                    pairs.add((posed[i], posed[j]))
+    return sorted(pairs)
 
 
-def _match(db: Path, work: Path, poses: dict[str, Pose] | None, cfg: Config):
-    if poses and len(poses) > 2:
-        pairs = _neighbour_pairs(poses, cfg.reconstruction.pair_max_angle_deg)
-        lst = work / "pairs.txt"
-        lst.write_text("\n".join(f"{a} {b}" for a, b in pairs) + "\n")
-        po = pycolmap.ImportedPairingOptions()
-        po.match_list_path = str(lst)
-        log.info("matching %d pose-guided pairs", len(pairs))
-        pycolmap.match_image_pairs(db, matching_options=_match_options(cfg), pairing_options=po,
-                                   device=_device(cfg))
-    else:
+def _match(db: Path, work: Path, names: list[str], poses: dict[str, Pose], cfg: Config):
+    if not poses and len(names) <= 250:
+        log.info("matching all pairs (no arm poses)")
         pycolmap.match_exhaustive(db, matching_options=_match_options(cfg), device=_device(cfg))
+        return
+    pairs = _pairs(names, poses, cfg)
+    lst = work / "pairs.txt"
+    lst.write_text("\n".join(f"{a} {b}" for a, b in pairs) + "\n")
+    po = pycolmap.ImportedPairingOptions()
+    po.match_list_path = str(lst)
+    log.info("matching %d pairs (neighbouring viewpoints + sequential)", len(pairs))
+    pycolmap.match_image_pairs(db, matching_options=_match_options(cfg), pairing_options=po,
+                               device=_device(cfg))
 
 
-def _write_pose_priors(db_path: Path, poses: dict[str, Pose]):
-    """Store arm positions as COLMAP pose priors so the CLI tools can use them too."""
+def _write_pose_priors(db_path: Path, poses: dict[str, Pose], sigma_m: float):
+    """Store arm positions as COLMAP pose priors (with their uncertainty) so the CLI
+    tools (colmap pose_prior_mapper) can use them too."""
     db = pycolmap.Database.open(str(db_path))
     try:
         if db.num_pose_priors():
@@ -145,6 +190,7 @@ def _write_pose_priors(db_path: Path, poses: dict[str, Pose]):
                 continue
             prior = pycolmap.PosePrior()
             prior.position = p.center
+            prior.position_covariance = np.eye(3) * sigma_m ** 2
             prior.coordinate_system = pycolmap.PosePriorCoordinateSystem.CARTESIAN
             prior.corr_data_id = img.data_id
             db.write_pose_prior(prior)
@@ -154,7 +200,6 @@ def _write_pose_priors(db_path: Path, poses: dict[str, Pose]):
 
 def _apply_roll(poses: dict[str, Pose], delta_deg: float) -> dict[str, Pose]:
     """Rotate every camera about its own viewing axis (phone mounted rotated)."""
-    from dataclasses import replace
     r = math.radians(delta_deg)
     Rz = np.array([[math.cos(r), -math.sin(r), 0], [math.sin(r), math.cos(r), 0], [0, 0, 1]])
     return {n: replace(p, R_world_from_cam=p.R_world_from_cam @ Rz) for n, p in poses.items()}
@@ -162,7 +207,8 @@ def _apply_roll(poses: dict[str, Pose], delta_deg: float) -> dict[str, Pose]:
 
 def _adopt_intrinsics(db_path: Path, rec: pycolmap.Reconstruction):
     """Copy the camera intrinsics SfM estimated into the database."""
-    cam = max(rec.cameras.values(), key=lambda c: sum(1 for i in rec.images.values() if i.camera_id == c.camera_id))
+    cam = max(rec.cameras.values(),
+              key=lambda c: sum(1 for i in rec.images.values() if i.camera_id == c.camera_id))
     db = pycolmap.Database.open(str(db_path))
     try:
         for c in db.read_all_cameras():
@@ -174,7 +220,7 @@ def _adopt_intrinsics(db_path: Path, rec: pycolmap.Reconstruction):
 
 
 def _posed_reconstruction(db_path: Path, poses: dict[str, Pose]) -> pycolmap.Reconstruction:
-    """Build a reconstruction whose images are already registered at the arm poses."""
+    """A reconstruction whose images are registered at the given poses (no points yet)."""
     db = pycolmap.Database.open(str(db_path))
     rec = pycolmap.Reconstruction()
     try:
@@ -202,44 +248,119 @@ def _posed_reconstruction(db_path: Path, poses: dict[str, Pose]) -> pycolmap.Rec
     return rec
 
 
-def _pose_shift(rec: pycolmap.Reconstruction, poses: dict[str, Pose]) -> dict:
-    shifts = []
-    for img in rec.images.values():
-        if img.has_pose and img.name in poses:
-            shifts.append(np.linalg.norm(img.projection_center() - poses[img.name].center) * 1000)
-    if not shifts:
-        return {}
-    s = np.array(shifts)
-    return {"mean": round(float(s.mean()), 2), "max": round(float(s.max()), 2)}
+def _sim3_lsq(src: np.ndarray, dst: np.ndarray):
+    """Umeyama similarity dst ~ s R src + t. Returns (s, R, t)."""
+    ms, md = src.mean(0), dst.mean(0)
+    A, B = src - ms, dst - md
+    U, D, Vt = np.linalg.svd(B.T @ A / len(src))
+    E = np.eye(3)
+    E[2, 2] = np.sign(np.linalg.det(U @ Vt))
+    R = U @ E @ Vt
+    s = np.trace(np.diag(D) @ E) / max((A ** 2).sum(1).mean(), 1e-15)
+    return s, R, md - s * R @ ms
 
 
-def _refine(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: Config, refine_poses: bool):
+def _motion_report(rec: pycolmap.Reconstruction, poses: dict[str, Pose], out: Path,
+                   res: PipelineResult):
+    """Compare photo-solved camera positions with the arm positions.
+
+    pose_shift  = raw difference (arm model error + foot movement).
+    foot_motion = difference after removing the best overall rigid offset, i.e. how far
+                  the foot wandered during the scan relative to where it started.
+    """
+    imgs = sorted((i for i in rec.images.values() if i.has_pose and i.name in poses),
+                  key=lambda i: i.name)
+    if len(imgs) < 4:
+        return
+    S = np.array([i.projection_center() for i in imgs])
+    A = np.array([poses[i.name].center for i in imgs])
+    raw = np.linalg.norm(S - A, axis=1) * 1000
+    s, R, t = _sim3_lsq(A, S)
+    fit = (s * (R @ A.T)).T + t
+    mot = np.linalg.norm(S - fit, axis=1) * 1000
+    res.pose_shift_mm = {"mean": round(float(raw.mean()), 1), "max": round(float(raw.max()), 1)}
+    res.foot_motion_mm = {"mean": round(float(mot.mean()), 1), "p90": round(float(np.percentile(mot, 90)), 1),
+                          "max": round(float(mot.max()), 1)}
+    (out / "motion.json").write_text(json.dumps(
+        {"note": "per photo, capture order: mm between where the photos say the camera was "
+                 "(relative to the foot) and where the arm says it was",
+         "photos": [{"name": i.name, "pose_shift_mm": round(float(r), 1), "foot_motion_mm": round(float(m), 1)}
+                    for i, r, m in zip(imgs, raw, mot)]}, indent=1))
+    if mot.max() > 15:
+        res.warnings.append(
+            f"The foot moved up to {mot.max():.0f} mm during the scan (typical {np.median(mot):.0f} mm). "
+            "The model follows the foot, not the arm, so this is handled; resting the calf on a "
+            "support and a faster scan will still sharpen the result.")
+
+
+def _rescale_from_steps(rec: pycolmap.Reconstruction, poses: dict[str, Pose], res: PipelineResult,
+                        min_step_m: float = 0.02) -> float:
+    """Fix the model's scale using how far the camera moved between *consecutive* photos.
+
+    Fitting the whole model to the arm positions at once gives a scale that is biased when
+    the foot moves (a foot that turned 3 deg during the scan made it 3 % too small in tests).
+    Between two photos taken seconds apart the foot barely moves, so the ratio of
+    photo-solved to arm step lengths is an unbiased scale measurement (the same idea as
+    scaling visual odometry with wheel odometry). The median over all steps is used."""
+    imgs = sorted((i for i in rec.images.values() if i.has_pose and i.name in poses), key=lambda i: i.name)
+    ratios = []
+    for a, b in zip(imgs, imgs[1:]):
+        da = np.linalg.norm(poses[b.name].center - poses[a.name].center)
+        if da < min_step_m:
+            continue
+        ds = np.linalg.norm(b.projection_center() - a.projection_center())
+        ratios.append(ds / da)
+    if len(ratios) < 8:
+        return 1.0
+    r = float(np.median(ratios))
+    if not 0.8 < r < 1.25:
+        res.warnings.append(f"Scale check from consecutive photos disagrees by {abs(r - 1) * 100:.0f} %: kept the "
+                            "arm-fitted scale. Check arm.radius_mm.")
+        return 1.0
+    if abs(r - 1) > 0.003:
+        C = np.mean([i.projection_center() for i in imgs], axis=0)
+        s = 1.0 / r
+        rec.transform(pycolmap.Sim3d(s, pycolmap.Rotation3d(np.eye(3)), (1 - s) * C))
+    return r
+
+
+def _bundle_adjust(rec: pycolmap.Reconstruction, poses: dict[str, Pose] | None, cfg: Config,
+                   refine_intrinsics: bool = True):
+    """Robust bundle adjustment. With poses: arm positions are a weak prior
+    (sigma = reconstruction.pose_prior_sigma_mm, Cauchy loss so outliers cannot pull)."""
     opts = pycolmap.BundleAdjustmentOptions()
-    opts.refine_focal_length = True
-    opts.refine_extra_params = True
+    opts.refine_focal_length = refine_intrinsics
+    opts.refine_extra_params = refine_intrinsics
     opts.refine_principal_point = False
-    opts.refine_rig_from_world = refine_poses
+    opts.ceres.loss_function_type = pycolmap.LossFunctionType.CAUCHY
+    opts.ceres.loss_function_scale = 1.0                  # px
     conf = pycolmap.BundleAdjustmentConfig()
     for iid in rec.reg_image_ids():
         conf.add_image(iid)
-    if refine_poses:
-        priors = []
+    priors = []
+    if poses:
+        sigma = cfg.reconstruction.pose_prior_sigma_mm / 1000.0
         for img in rec.images.values():
             p = poses.get(img.name)
             if p is None or not img.has_pose:
                 continue
             pr = pycolmap.PosePrior()
             pr.position = p.center
-            sigma = cfg.reconstruction.pose_prior_sigma_mm / 1000.0
             pr.position_covariance = np.eye(3) * sigma ** 2
             pr.coordinate_system = pycolmap.PosePriorCoordinateSystem.CARTESIAN
             pr.corr_data_id = img.data_id
             priors.append(pr)
+    if len(priors) >= 3:
         prior_opts = pycolmap.PosePriorBundleAdjustmentOptions()
+        prior_opts.ceres.prior_position_loss_function_type = pycolmap.LossFunctionType.CAUCHY
+        prior_opts.prior_position_fallback_stddev = sigma
+        prior_opts.alignment_ransac.max_error = 3 * sigma
         ba = pycolmap.create_pose_prior_bundle_adjuster(opts, prior_opts, conf, priors, rec)
     else:
-        for iid in rec.reg_image_ids():
-            conf.set_constant_rig_from_world_pose(rec.image(iid).frame_id)
+        # No metric anchor: fix one camera so the gauge is defined.
+        ids = list(rec.reg_image_ids())
+        if ids:
+            conf.set_constant_rig_from_world_pose(rec.image(ids[0]).frame_id)
         ba = pycolmap.create_default_bundle_adjuster(opts, conf, rec)
     ba.solve()
 
@@ -252,14 +373,11 @@ def _mount_check(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: Conf
         p = poses.get(img.name)
         if p is None or not img.has_pose:
             continue
-        R_sfm = img.cam_from_world().rotation.matrix() if callable(img.cam_from_world) \
-            else img.cam_from_world.rotation.matrix()
-        deltas.append(R_sfm @ p.R_cam_from_world.T)
+        deltas.append(_rot(img) @ p.R_cam_from_world.T)
     if len(deltas) < 5:
         return
-    M = np.mean(deltas, axis=0)
-    U, _, Vt = np.linalg.svd(M)
-    R = U @ Vt                                         # mean rotation
+    U, _, Vt = np.linalg.svd(np.mean(deltas, axis=0))
+    R = U @ Vt
     theta = math.degrees(math.atan2(R[1, 0], R[0, 0]))
     tilt = math.degrees(math.acos(max(-1.0, min(1.0, R[2, 2]))))
     roll = (cfg.arm.camera_roll_deg - theta + 180) % 360 - 180
@@ -295,6 +413,33 @@ def _remove_isolated(rec: pycolmap.Reconstruction, k: int = 8, z: float = 3.0):
             rec.delete_point3D(i)
 
 
+def _image_errors(rec: pycolmap.Reconstruction) -> dict[int, tuple[float, int]]:
+    """Mean reprojection error and number of 3D points seen, per registered image."""
+    out = {}
+    for iid in rec.reg_image_ids():
+        img = rec.image(iid)
+        errs = []
+        for p2 in img.points2D:
+            if p2.has_point3D():
+                errs.append(rec.point3D(p2.point3D_id).error)
+        out[iid] = (float(np.mean(errs)) if errs else float("inf"), len(errs))
+    return out
+
+
+def _drop_misfits(rec: pycolmap.Reconstruction, res: PipelineResult, max_err_px: float = 3.0,
+                  min_points: int = 15) -> int:
+    """Remove photos that do not agree with the rest (the foot moved and changed shape
+    while they were taken, or a bad mask). They are left out rather than bending the model."""
+    dropped = 0
+    for iid, (err, n) in _image_errors(rec).items():
+        if err > max_err_px or n < min_points:
+            img = rec.image(iid)
+            res.dropped_images.append(img.name)
+            rec.deregister_frame(img.frame_id)
+            dropped += 1
+    return dropped
+
+
 def _export_points(rec: pycolmap.Reconstruction, out: Path) -> tuple[str, str | None]:
     ply = out / "sparse_points.ply"
     rec.export_PLY(str(ply))
@@ -323,11 +468,10 @@ def _pick_axis_signs(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: 
     if len(imgs) < 6:
         return poses
     S = np.array([i.projection_center() for i in imgs])
-    Zs = np.array([i.cam_from_world.rotation.matrix()[2] if not callable(i.cam_from_world)
-                   else i.cam_from_world().rotation.matrix()[2] for i in imgs])
+    Zs = np.array([_rot(i)[2] for i in imgs])
     spread = float(np.sqrt(((S - S.mean(0)) ** 2).sum(1).mean())) or 1.0
 
-    def variant(name, flip1, flip2):
+    def variant(flip1, flip2):
         out = {}
         for n, p in poses.items():
             j1 = -p.j1_deg if flip1 else p.j1_deg
@@ -338,12 +482,8 @@ def _pick_axis_signs(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: 
     def cost(vp):
         A = np.array([vp[i.name].center for i in imgs])
         Z = np.array([vp[i.name].R_cam_from_world[2] for i in imgs])
-        ma, ms = A.mean(0), S.mean(0)
-        U, D, Vt = np.linalg.svd((S - ms).T @ (A - ma) / len(A))
-        E = np.eye(3); E[2, 2] = np.sign(np.linalg.det(U @ Vt))
-        R = U @ E @ Vt
-        s = np.trace(np.diag(D) @ E) / max((A - ma).var(0).sum(), 1e-12)
-        c = float(np.sqrt((np.linalg.norm((s * (R @ (A - ma).T)).T + ms - S, axis=1) ** 2).mean())) / spread
+        s, R, t = _sim3_lsq(A, S)
+        c = float(np.sqrt((np.linalg.norm((s * (R @ A.T)).T + t - S, axis=1) ** 2).mean())) / spread
         d = float(np.sqrt((np.linalg.norm((R @ Z.T).T - Zs, axis=1) ** 2).mean()))
         return c + d
 
@@ -351,52 +491,108 @@ def _pick_axis_signs(rec: pycolmap.Reconstruction, poses: dict[str, Pose], cfg: 
                ("arm reversed", False, True), ("base and arm reversed", True, True)]
     scored = []
     for name, f1, f2 in options:
-        vp = poses if not (f1 or f2) else variant(name, f1, f2)
+        vp = poses if not (f1 or f2) else variant(f1, f2)
         scored.append((cost(vp), name, f1, f2, vp))
     scored.sort(key=lambda t: t[0])
     base_cost = next(t[0] for t in scored if t[1] == "as configured")
-    best = scored[0]
+    # Near-ties happen (a mirrored arm plus a 180 deg phone roll looks almost the same):
+    # among options within 10 % of the best, take the one that changes the least.
+    close = [t for t in scored if t[0] <= 1.1 * scored[0][0]]
+    best = min(close, key=lambda t: (int(t[2]) + int(t[3]), t[0]))
     log.info("axis-sign check: %s", ", ".join(f"{t[1]}={t[0]:.3f}" for t in scored))
     if best[1] != "as configured" and best[0] < 0.6 * base_cost:
-        fix = []
-        if best[2]:
-            fix.append("az.invert")
-        if best[3]:
-            fix.append("pol.invert")
+        fix = (["az.invert"] if best[2] else []) + (["pol.invert"] if best[3] else [])
         res.warnings.append(f"The photos fit the arm better with the {best[1]}. Used that for this scan; "
                             f"flip {' and '.join(fix)} on the arm (SET <key> 0/1) so the directions match.")
         return best[4]
     return poses
 
 
-def _sfm(db: Path, image_dir: Path, sparse: Path, poses: dict[str, Pose],
-         cfg: Config, res: PipelineResult) -> pycolmap.Reconstruction | None:
-    """Self-calibrating incremental SfM, then snapped onto the arm's coordinate frame.
+# --------------------------------------------------------------------------- SfM core
+def _sfm_models(db: Path, image_dir: Path, sparse: Path) -> list[pycolmap.Reconstruction]:
+    """Plain incremental SfM from the photos alone. May return several pieces."""
+    opts = pycolmap.IncrementalPipelineOptions()
+    opts.multiple_models = True
+    opts.min_model_size = 6
+    opts.extract_colors = False
+    recs = pycolmap.incremental_mapping(db, image_dir, sparse, opts)
+    return sorted(recs.values(), key=lambda r: -r.num_reg_images())
 
-    Phone intrinsics are rarely known exactly; letting SfM estimate them and then
-    aligning to the arm positions was ~8x more accurate in synthetic tests than
-    triangulating from fixed poses with a guessed focal length."""
-    recs = pycolmap.incremental_mapping(db, image_dir, sparse)
-    if not recs:
-        return None
-    rec = max(recs.values(), key=lambda r: r.num_reg_images())
-    if not poses:
-        res.warnings.append("No arm poses: model scale is arbitrary.")
-        return rec
-    poses.update(_pick_axis_signs(rec, poses, cfg, res))
+
+def _align_piece(rec: pycolmap.Reconstruction, poses: dict[str, Pose], tol_m: float) -> bool:
+    """Bring one SfM piece into the arm's (metric) frame, robustly."""
     reg = [i for i in rec.images.values() if i.has_pose and i.name in poses]
-    sim = None
-    if len(reg) >= 3:
-        ransac = pycolmap.RANSACOptions()
-        ransac.max_error = 0.01                                  # 10 mm
-        sim = pycolmap.align_reconstruction_to_locations(
-            rec, [i.name for i in reg], np.array([poses[i.name].center for i in reg]), 3, ransac)
+    if len(reg) < 4:
+        return False
+    ransac = pycolmap.RANSACOptions()
+    ransac.max_error = tol_m
+    sim = pycolmap.align_reconstruction_to_locations(
+        rec, [i.name for i in reg], np.array([poses[i.name].center for i in reg]), 3, ransac)
     if sim is None:
-        res.warnings.append("Could not align to arm poses; model scale is arbitrary.")
-        return rec
+        return False
     rec.transform(sim)
-    _refine(rec, poses, cfg, refine_poses=True)                  # pull gently toward arm poses
-    return rec
+    return True
+
+
+def _guided(db: Path, image_dir: Path, sparse: Path, names: list[str], poses: dict[str, Pose],
+            cfg: Config, res: PipelineResult, progress: Progress) -> tuple[pycolmap.Reconstruction | None, dict]:
+    """Photos first; arm positions used to stitch pieces, scale the model and as a soft prior."""
+    pieces = _sfm_models(db, image_dir, sparse)
+    res.sfm_models = [p.num_reg_images() for p in pieces]
+    log.info("SfM pieces: %s", res.sfm_models)
+    if not pieces:
+        res.warnings.append("The photos alone could not be connected; placed them with the arm positions "
+                            "only. Expect a rough model: check focus, light and the masks.")
+        _write_pose_priors(db, poses, cfg.reconstruction.pose_prior_sigma_mm / 1000)
+        rec = _posed_reconstruction(db, poses)
+        res.from_prior_only = len(poses)
+        return rec, poses
+
+    big = pieces[0]
+    poses = _pick_axis_signs(big, poses, cfg, res)
+    tol = cfg.reconstruction.prior_align_tolerance_mm / 1000.0
+    if not _align_piece(big, poses, tol):
+        if big.num_reg_images() >= 0.8 * len(names):
+            res.warnings.append("Could not match the photo model to the arm positions: scale is arbitrary.")
+            return big, {}
+        tol *= 3
+        if not _align_piece(big, poses, tol):
+            res.warnings.append("Arm positions disagree with the photos; delivered the largest photo-only piece "
+                                "(arbitrary scale).")
+            return big, {}
+    _mount_check(big, poses, cfg, res)
+    if res.suggested_camera_roll_deg is not None and \
+            abs((res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg + 180) % 360 - 180) > 5:
+        poses = _apply_roll(poses, res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg)
+        res.warnings.append(f"Used the measured phone roll ({res.suggested_camera_roll_deg:.0f} deg) for this scan.")
+
+    # Where each photo is: from the largest piece that solved it, else from the arm.
+    _adopt_intrinsics(db, big)
+    start: dict[str, Pose] = {}
+    for piece in pieces:
+        if piece is not big and not _align_piece(piece, poses, tol):
+            continue
+        for img in piece.images.values():
+            if img.has_pose and img.name not in start:
+                start[img.name] = _pose_of(img)
+    n_solved = len(start)
+    for n, p in poses.items():
+        start.setdefault(n, p)
+    res.from_prior_only = len(start) - n_solved
+    if res.from_prior_only:
+        res.warnings.append(f"{res.from_prior_only} photos could not be placed from the photos alone; "
+                            "started them at the arm position and let bundle adjustment move them.")
+
+    progress("bundle adjustment", 0.6)
+    _write_pose_priors(db, poses, cfg.reconstruction.pose_prior_sigma_mm / 1000)
+    rec = _posed_reconstruction(db, start)
+    rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, clear_points=True)
+    for _ in range(2):
+        _bundle_adjust(rec, poses, cfg)
+        _filter_points(rec, max_err_px=4.0)
+        rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, clear_points=False)
+    _bundle_adjust(rec, poses, cfg)
+    return rec, poses
 
 
 # --------------------------------------------------------------------------- OpenMVS
@@ -407,7 +603,6 @@ def _openmvs_dirs(cfg: Config) -> list[Path]:
     dirs = []
     if cfg.reconstruction.openmvs_bin_dir:
         dirs.append(Path(cfg.reconstruction.openmvs_bin_dir))
-    # Unzipped release in PC_Software/tools/openmvs (any sub-folder, e.g. vc17/x64/Release)
     tools_root = Path(__file__).resolve().parent.parent / "tools" / "openmvs"
     if tools_root.exists():
         dirs += sorted({p.parent for p in tools_root.rglob("InterfaceCOLMAP*")})
@@ -423,7 +618,7 @@ def find_openmvs(cfg: Config) -> dict[str, str] | None:
             for ext in ("", ".exe"):
                 p = d / f"{tool}{ext}"
                 if p.exists() and not cand:
-                    cand = str(p.resolve())          # absolute: the tools run inside the work folder
+                    cand = str(p.resolve())
         cand = cand or shutil.which(tool)
         if not cand:
             return None
@@ -438,7 +633,36 @@ def _run(cmd: list[str], cwd: Path):
         raise RuntimeError(f"{Path(cmd[0]).name} failed:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
 
 
-def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str], progress: Progress) -> str:
+def _undistorted_masks(rec_dir: Path, mask_dir: Path, names: list[str], mvs: Path) -> Path | None:
+    """OpenMVS works on undistorted photos, so the masks must be undistorted the same way.
+    Trick: give COLMAP's undistorter the (widened) masks as if they were the photos."""
+    import cv2
+    src = mvs.parent / "mask_src"
+    if src.exists():
+        shutil.rmtree(src)
+    masking.dilate_masks(mask_dir, names, src)
+    tmp = mvs.parent / "mask_undist"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    pycolmap.undistort_images(str(tmp), str(rec_dir), str(src))
+    out = mvs / "masks"
+    out.mkdir(exist_ok=True)
+    n = 0
+    for f in (tmp / "images").iterdir():
+        m = cv2.imread(str(f), cv2.IMREAD_GRAYSCALE)
+        if m is None:
+            continue
+        m = np.where(m > 127, 255, 0).astype(np.uint8)
+        stem = Path(f.name).stem
+        cv2.imwrite(str(out / f"{stem}.mask.png"), m)
+        n += 1
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(src, ignore_errors=True)
+    return out if n else None
+
+
+def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str], progress: Progress,
+                mask_dir: Path | None = None, names: list[str] | None = None) -> str:
     mvs = out / "mvs"
     if mvs.exists():
         shutil.rmtree(mvs)
@@ -451,13 +675,23 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
     for f in list(sp.glob("*.bin")) + [sp / "rigs.txt", sp / "frames.txt"]:
         if f.exists():
             f.unlink()
+    mdir = None
+    if mask_dir is not None and names:
+        try:
+            mdir = _undistorted_masks(rec_dir, mask_dir, names, mvs)
+        except Exception as exc:
+            log.warning("could not prepare masks for OpenMVS: %s", exc)
     progress("densifying", 0.76)
     _run([tools["InterfaceCOLMAP"], "-i", ".", "-o", "scene.mvs", "--image-folder", "images"], mvs)
-    # OpenMVS guesses a region of interest from the sparse points (+10 %) and cuts
-    # everything outside it. The sparse points mostly sit on the middle of the foot, so
-    # the toe and heel got sliced off flat. Keep a generous border instead.
-    _run([tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1",
-          "--roi-border", "60"], mvs)
+    dens = [tools["DensifyPointCloud"], "scene.mvs", "--resolution-level", "1", "--roi-border", "60"]
+    if mdir is not None:
+        try:   # depth only where the foot is: no room geometry glued to the foot
+            _run(dens + ["--mask-path", "masks", "--ignore-mask-label", "0"], mvs)
+        except RuntimeError as exc:
+            log.warning("masked densify failed (%s); retrying without masks", str(exc)[:200])
+            _run(dens, mvs)
+    else:
+        _run(dens, mvs)
     progress("meshing", 0.86)
     _run([tools["ReconstructMesh"], "scene_dense.mvs", "-p", "scene_dense.ply"], mvs)
     mesh = "scene_dense_mesh.ply"
@@ -475,8 +709,7 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
     if not glb:
         raise RuntimeError("TextureMesh produced no GLB")
     final = out / "model.glb"
-    # TextureMesh writes the texture as a separate PNG next to the GLB; a lone GLB then shows
-    # up untextured. Re-pack it with the texture embedded so the file is self-contained.
+    # TextureMesh writes the texture as a separate PNG; re-pack with the texture embedded.
     try:
         import trimesh
         trimesh.load(str(glb)).export(str(final))
@@ -491,13 +724,17 @@ def _dense_mesh(rec_dir: Path, image_dir: Path, out: Path, tools: dict[str, str]
 # --------------------------------------------------------------------------- main
 def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
                  poses: dict[str, Pose] | None = None, mode: str = "auto",
-                 dense: bool = True, progress: Progress | None = None) -> PipelineResult:
+                 dense: bool = True, progress: Progress | None = None,
+                 mask_dir: str | Path | None = None) -> PipelineResult:
     """Reconstruct a scan.
 
-    image_dir — folder of photos.
+    image_dir — folder of photos (file order = capture order).
     poses     — {image filename: Pose} from the arm. None for hand-shot sets.
-    mode      — "hybrid", "posed", "unposed" or "auto" (hybrid when most photos have poses).
+    mode      — "guided" (photos first, arm as soft prior; default when poses exist),
+                "photos" (ignore the arm entirely, arbitrary scale) or "auto".
+                Old names: hybrid/posed -> guided, unposed -> photos.
     dense     — run OpenMVS if available.
+    mask_dir  — ready-made COLMAP masks; otherwise they are computed (reconstruction.masking).
     """
     t0 = time.time()
     progress = progress or (lambda stage, frac: None)
@@ -507,77 +744,80 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
     if len(names) < 3:
         raise ValueError(f"Need at least 3 photos, found {len(names)}")
     poses = {k: v for k, v in (poses or {}).items() if k in names}
+    mode = {"hybrid": "guided", "posed": "guided", "unposed": "photos"}.get(mode, mode)
     if mode == "auto":
-        mode = "hybrid" if len(poses) >= 0.8 * len(names) else "unposed"
-    if mode in ("posed", "hybrid") and not poses:
-        raise ValueError(f"mode '{mode}' needs arm poses")
+        mode = "guided" if len(poses) >= 0.5 * len(names) else "photos"
+    if mode == "guided" and not poses:
+        raise ValueError("mode 'guided' needs arm poses")
+    if mode == "photos":
+        poses_for_match = poses           # still fine for choosing pairs
+        poses = {}
+    else:
+        poses_for_match = poses
     res = PipelineResult(mode=mode, workspace=str(out), num_images=len(names))
 
+    # 1. masks
+    mdir = Path(mask_dir) if mask_dir else None
+    if mdir is None and cfg.reconstruction.masking:
+        if masking.available():
+            progress("masking the foot", 0.02)
+            mdir = out / "masks"
+            try:
+                cover = masking.make_masks(image_dir, names, mdir,
+                                           progress=lambda f: progress("masking the foot", 0.02 + 0.13 * f))
+                low = [n for n, c in cover.items() if c < 0.03]
+                if len(low) > 0.2 * len(names):
+                    res.warnings.append(f"The foot was hard to find in {len(low)} photos (masks nearly empty).")
+            except Exception as exc:
+                log.exception("masking failed")
+                res.warnings.append(f"Masking failed ({exc}); used whole photos, so the room may confuse the model.")
+                mdir = None
+        else:
+            res.warnings.append("Background masking is off: install rembg (pip install rembg[cpu]) so the room "
+                                "is ignored. Without it a moving foot smears.")
+    res.masked = mdir is not None
+
+    # 2. features + matches
     db = out / "database.db"
-    if db.exists():
-        db.unlink()
-    progress("extracting features", 0.05)
-    _extract(db, image_dir, names, cfg)
-    if poses:
-        _write_pose_priors(db, poses)
-    progress("matching", 0.25)
-    _match(db, out, poses if mode in ("posed", "hybrid") else None, cfg)
+    for f in out.glob("database.db*"):
+        f.unlink()
+    progress("extracting features", 0.15)
+    _extract(db, image_dir, names, cfg, mdir)
+    progress("matching", 0.3)
+    _match(db, out, names, poses_for_match, cfg)
 
+    # 3. geometry
     sparse = out / "sparse"
-    sparse.mkdir(exist_ok=True)
+    if sparse.exists():
+        shutil.rmtree(sparse)
+    sparse.mkdir()
     progress("solving geometry", 0.45)
-    rec = None
-    sfm_rec = None
-    poses_trusted = bool(poses)
-    if mode in ("hybrid", "unposed"):
-        rec = _sfm(db, image_dir, sparse, poses, cfg, res)
-        if mode == "hybrid" and (rec is None or rec.num_reg_images() < 0.9 * len(names)):
-            # SfM split the scan into pieces (common when the top and the sole share few
-            # features). Keep what it learned about the lens, then build the model from
-            # the arm poses with those calibrated intrinsics.
-            if rec is not None and rec.num_reg_images() >= 10:
-                sfm_rec = pycolmap.Reconstruction(rec)          # fallback if the arm poses disagree
-                _adopt_intrinsics(db, rec)
-                _mount_check(rec, poses, cfg, res)      # the partial model is already aligned
-                if res.suggested_camera_roll_deg is not None and \
-                        abs((res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg + 180) % 360 - 180) > 5:
-                    poses = _apply_roll(poses, res.suggested_camera_roll_deg - cfg.arm.camera_roll_deg)
-                    res.warnings.append(f"Used the measured phone roll ({res.suggested_camera_roll_deg:.0f} deg) "
-                                        "for this scan.")
-                res.warnings.append(f"SfM covered {rec.num_reg_images()}/{len(names)} photos: used it to "
-                                    "calibrate the lens, then built the model from the arm poses.")
-            else:
-                res.warnings.append("Self-calibrating SfM failed; using the arm poses with EXIF intrinsics.")
-            mode = res.mode = "posed"
-            rec = None
-    if mode == "posed":
-        rec = _posed_reconstruction(db, poses)
-        rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, refine_intrinsics=False)
-        progress("bundle adjustment", 0.55)
-        _refine(rec, poses, cfg, refine_poses=False)       # intrinsics from fixed poses
-        _refine(rec, poses, cfg, refine_poses=True)        # then let poses settle
-        rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, clear_points=True)
-        if sfm_rec is not None and rec.num_points3D() < max(300, 0.3 * sfm_rec.num_points3D()):
-            # The photos do not fit the arm poses (wrong zero pose, axis direction or lens
-            # position). Deliver what SfM found from the photos alone instead of nothing.
-            res.warnings.append(
-                f"The photos do not match the arm positions (arm-pose model: {rec.num_points3D()} points, "
-                f"photos alone: {sfm_rec.num_points3D()}). Check the zero pose (phone plate straight ABOVE "
-                "the arm joint, camera looking DOWN) and the axis directions. Delivered the photo-only model.")
-            rec = sfm_rec
-            mode = res.mode = "photos-only"
-            poses_trusted = False
-    if rec is None:
-        raise RuntimeError("Structure-from-motion failed: no images could be registered. "
-                           "Use a textured 3D object (flat targets have no parallax).")
-    if poses_trusted:
-        res.pose_shift_mm = _pose_shift(rec, poses)
-        if mode == "hybrid":
-            _mount_check(rec, poses, cfg, res)
+    if mode == "guided":
+        rec, poses = _guided(db, image_dir, sparse, names, poses, cfg, res, progress)
+    else:
+        pieces = _sfm_models(db, image_dir, sparse)
+        res.sfm_models = [p.num_reg_images() for p in pieces]
+        rec = pieces[0] if pieces else None
+        if rec is not None:
+            _bundle_adjust(rec, None, cfg)
+            res.warnings.append("No arm poses used: model scale is arbitrary.")
+    if rec is None or rec.num_reg_images() < 3:
+        raise RuntimeError("Structure-from-motion failed: the photos could not be connected. "
+                           "Check focus, light and that the foot has texture (marker dots help).")
 
+    # 4. clean up: drop photos that do not fit the foot, then points that do not fit
+    if _drop_misfits(rec, res):
+        rec = pycolmap.triangulate_points(rec, db, image_dir, sparse, clear_points=False)
+        _bundle_adjust(rec, poses or None, cfg)
+    if res.dropped_images:
+        res.warnings.append(f"Left out {len(res.dropped_images)} photos that did not fit the rest "
+                            "(foot moved or changed shape while they were taken).")
     radius = None
-    if poses_trusted:
+    if poses:
         radius = float(np.mean([np.linalg.norm(p.center) for p in poses.values()]))
+        r = _rescale_from_steps(rec, poses, res)
+        res.scale_correction = round(1.0 / r, 4)
+        _motion_report(rec, poses, out, res)
     _filter_points(rec, radius_m=radius)
     _remove_isolated(rec)
     rec.extract_colors_for_all_images(str(image_dir))
@@ -596,7 +836,7 @@ def run_pipeline(image_dir: str | Path, out_dir: str | Path, cfg: Config,
         tools = find_openmvs(cfg)
         if tools:
             try:
-                res.dense_mesh = _dense_mesh(final, image_dir, out, tools, progress)
+                res.dense_mesh = _dense_mesh(final, image_dir, out, tools, progress, mdir, names)
                 res.model_glb = res.dense_mesh
             except Exception as exc:
                 res.warnings.append(f"Dense meshing failed, delivering point cloud: {exc}")
@@ -623,14 +863,15 @@ if __name__ == "__main__":  # CLI: python -m threedme.reconstruct IMAGES OUT [--
     from .config import load_config
     ap = argparse.ArgumentParser(description="3D-Me reconstruction")
     ap.add_argument("images"); ap.add_argument("out")
-    ap.add_argument("--poses", help="JSON {filename: {azimuth_deg, polar_deg}}")
+    ap.add_argument("--poses", help="JSON {filename: {j1_deg, j2_deg}} (session poses.json)")
     ap.add_argument("--config", default="config.yaml")
-    ap.add_argument("--mode", default="auto", choices=["auto", "hybrid", "posed", "unposed"])
+    ap.add_argument("--mode", default="auto", choices=["auto", "guided", "photos", "hybrid", "posed", "unposed"])
+    ap.add_argument("--masks", help="folder of ready-made COLMAP masks (<photo>.png)")
     ap.add_argument("--no-dense", action="store_true")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     c = load_config(a.config)
     ps = poses_from_json(a.poses, c) if a.poses else None
-    r = run_pipeline(a.images, a.out, c, ps, a.mode, dense=not a.no_dense,
+    r = run_pipeline(a.images, a.out, c, ps, a.mode, dense=not a.no_dense, mask_dir=a.masks,
                      progress=lambda s, f: print(f"[{f * 100:5.1f}%] {s}", flush=True))
     print(json.dumps(r.to_dict(), indent=2))

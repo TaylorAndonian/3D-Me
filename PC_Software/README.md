@@ -16,6 +16,8 @@ phone app ──photos + arm angles──▶  server  ──▶  model.glb
 4. In the phone app, set the server URL to `http://<this PC's IPv4>:8000` (the window prints it).
 5. Open `http://localhost:8000/` to see scans and view models in the browser.
 
+After an update, `start_server.bat` re-installs packages once (v0.5 adds `rembg` for masks).
+
 Manual alternative: `pip install -r requirements.txt` then `python -m threedme.server --config config.yaml`.
 
 ### Textured mesh (optional, recommended)
@@ -42,7 +44,8 @@ The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
   base plate in the CAD). With the lens offset along the arm, the camera aims about
   `camera_axial_mm` to the side of that point, so the foot still fills the frame.
 - Both joints turn a full circle, so the planner also shoots from directly under the sole.
-- Keep a plain, evenly lit backdrop behind the foot: the leg detector looks for "not backdrop".
+- A plain backdrop still helps (masks are cleaner, and the leg detector looks for "not backdrop"), but
+  v2 no longer needs it for reconstruction.
 
 ## How it works
 | Step | Endpoint | What happens |
@@ -54,12 +57,28 @@ The arm geometry in `config.yaml` is measured from the 3D-Me 1.2 CAD (see
 | 5 | `POST /sessions/{id}/reconstruct` | Background job (see below) |
 | 6 | `GET /sessions/{id}/model.glb` | Result |
 
-**Reconstruction (`threedme/reconstruct.py`, `run_pipeline()`)**
-- Matches only photos taken from nearby angles (known from the arm), so it is fast and avoids false matches on low-texture skin.
-- `hybrid` (default): self-calibrating SfM, then snapped to the arm positions (real millimetres) and pulled toward them in bundle adjustment.
-- `posed`: triangulate straight from arm poses (needs calibrated intrinsics in `camera.params`).
-- `unposed`: plain SfM for hand-shot test sets.
-- Then OpenMVS (if installed): densify → mesh → refine → texture → GLB.
+**Reconstruction v2 (`threedme/reconstruct.py`, `run_pipeline()`)** — the photos decide, the arm only hints.
+
+A foot held in the air always moves a little, and the room behind it does not. v1 trusted the arm
+and matched the whole photo, so it locked onto the room and the foot smeared. v2 follows what
+the established tools (Meshroom, 3DF Zephyr, Artec Studio, RealityScan turntable workflows;
+COLMAP `pose_prior_mapper`) do:
+
+1. **Mask the background** (`threedme/masks.py`): every photo is cut down to the foot (U²-Net via
+   `rembg`, ~0.6 s/photo, model downloads once). Cameras are then solved *relative to the foot*, so
+   rigid foot movement is absorbed automatically.
+2. **Photos first:** plain structure-from-motion on the masked photos. Pairs to match = nearby
+   viewpoints (from the arm) + each photo with the next 4 taken.
+3. **Arm as a soft hint:** used to stitch SfM pieces together (e.g. top vs. sole), for metric scale,
+   and as a weak position prior in bundle adjustment (`pose_prior_sigma_mm: 20`, Cauchy loss, so a
+   wrong arm position is ignored, not obeyed). Axis directions and phone roll are still checked.
+4. **Ankle bending (non-rigid):** robust bundle adjustment; photos that still don't fit are left out.
+5. **Foot-motion report:** `result.json` → `foot_motion_mm` and `result/motion.json` (per photo) show
+   how far the foot wandered during the scan.
+6. OpenMVS (if installed) densifies **inside the masks only**, then mesh → refine → texture → GLB.
+
+Modes: `auto`/`guided` (default with arm poses) and `photos` (ignore the arm; arbitrary scale).
+Old names `hybrid`/`posed`/`unposed` still work.
 
 Command line, no server: `python -m threedme.reconstruct photos/ out/ --poses poses.json`
 
@@ -74,11 +93,15 @@ Command line, no server: `python -m threedme.reconstruct photos/ out/ --poses po
 | Ring pattern, standard (77 photos), focal 10% off, 0.3° arm error | median surface error **0.41 mm** |
 | Same with the arm direction reversed on the "real" arm | detected (`pol.invert`), corrected, **0.31 mm** |
 | Phone mounted rotated 90° | detected, suggests `camera_roll_deg: 90` |
+| **v2, foot moving** 15 mm / 3° during a standard scan, cluttered room (`tests.test_motion`) | median **0.42 mm** (v1 on the same photos: 0.86 mm) |
+| **v2, foot moving** 30 mm / 6° | median **0.74 mm**, 99 % of points within 5 mm (v1: 1.69 mm, 80 %) |
+| v2, foot still, cluttered room | median **0.23 mm** |
 | Leg detection from discovery photos | ankle within ~5 mm; tilt is not trusted at this short reach (axis assumed vertical, radius kept ≥ 60 mm) |
 
-With the short arm the scan often splits into two pieces for structure-from-motion (top vs. sole).
-The pipeline then uses the larger piece only to calibrate the lens and builds the model from the arm
-poses. Real skin has far less texture than the test pattern; use good, even lighting.
+With the short arm the scan often splits into pieces for structure-from-motion (top vs. sole).
+v2 puts the pieces together with the arm positions, then lets the photos refine everything.
+Model scale comes from how far the camera moved between consecutive photos (unbiased even when
+the foot drifts); fitting the whole scan to the arm at once was 3 % off with a 3° foot rotation. Real skin has far less texture than the test pattern; use good, even lighting.
 
 ## Testing without hardware
 ```

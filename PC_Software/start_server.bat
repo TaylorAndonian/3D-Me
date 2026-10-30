@@ -25,12 +25,12 @@ if not exist .venv\Scripts\python.exe (
 )
 call .venv\Scripts\activate.bat
 
-rem Install / update packages until a full install has succeeded once
-if not exist .venv\installed.ok (
+rem Install / update packages (marker is versioned: a new release re-installs)
+if not exist .venv\installed-0.5.ok (
   echo Installing packages - the first time takes a few minutes...
   python -m pip install --upgrade pip
   python -m pip install -r requirements.txt || goto :fail
-  echo ok> .venv\installed.ok
+  echo ok> .venv\installed-0.5.ok
 )
 
 echo.
